@@ -111,6 +111,7 @@ fi
 echo "[info] $(date -Is) starting production year ${YEAR} on host $(hostname)"
 echo "[info] repo root: ${PROJECT_ROOT}"
 echo "[info] expected commit: ${EXPECTED_COMMIT}"
+echo "[info] consolidation dependency: ${RUN_BUDGET_AFTEROK_JOB_ID:-none}"
 echo "[info] settings file: ${SETTINGS_FILE}"
 echo "[info] log file: ${LOGFILE}"
 echo "[info] Venus Mamba environment: ${VENUS_MAMBA_ENV}"

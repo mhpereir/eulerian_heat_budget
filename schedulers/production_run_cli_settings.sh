@@ -191,7 +191,7 @@ ehb_require_staged_run_manifest() {
 }
 
 ehb_require_consolidated_staged_cache() {
-  ehb_require_staged_cache_root "production heat-budget calculation"
+  ehb_require_staged_cache_root "production heat-budget calculation" || return 1
   local required
   for required in campaign.json cache.sqlite consolidation.json; do
     if [[ ! -f "${STAGED_CACHE_ROOT}/${required}" ]]; then
@@ -267,7 +267,7 @@ ehb_build_production_run_budget_args() {
   ehb_add_production_domain_args "${target_array}"
 
   if [[ "${DATA_SOURCE}" == "staged_arco_cache" ]]; then
-    ehb_require_consolidated_staged_cache
+    ehb_require_consolidated_staged_cache || return 1
     args_ref+=(--staged-cache-root "${STAGED_CACHE_ROOT}")
   fi
 

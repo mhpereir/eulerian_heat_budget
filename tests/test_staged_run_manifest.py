@@ -9,6 +9,7 @@ from src_arco.run_manifest import (
     build_staged_run_manifest,
     prepare_staged_run_manifest,
     record_staged_submission,
+    verify_consolidation_dependency,
 )
 
 
@@ -169,4 +170,69 @@ def test_record_staged_submission_appends_and_completes_idempotently(tmp_path):
             manifest_path,
             retrieval_job_id="100[].venus",
             consolidation_job_id="102.venus",
+        )
+
+
+def test_verify_consolidation_dependency_accepts_pending_cache(tmp_path):
+    manifest_path = _manifest_path(tmp_path)
+    prepare_staged_run_manifest(manifest_path, _payload(tmp_path))
+    record_staged_submission(
+        manifest_path, retrieval_job_id="100[].venus", consolidation_job_id="101.venus"
+    )
+    before = manifest_path.read_bytes()
+    assert verify_consolidation_dependency(
+        manifest_path,
+        campaign=_campaign(),
+        staged_cache_root=manifest_path.parent,
+        git_commit="a" * 40,
+        consolidation_job_id="101.venus",
+    ) == str(manifest_path)
+    assert manifest_path.read_bytes() == before
+    assert not (manifest_path.parent / "cache.sqlite").exists()
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "campaign", "hash", "commit", "branch", "dirty", "cache", "unrecorded",
+        "unpaired", "array_id", "injected_id", "missing", "manifest_path",
+    ],
+)
+def test_verify_consolidation_dependency_rejects_mismatches(tmp_path, mutation):
+    manifest_path = _manifest_path(tmp_path)
+    prepare_staged_run_manifest(manifest_path, _payload(tmp_path))
+    record_staged_submission(
+        manifest_path, retrieval_job_id="100[].venus", consolidation_job_id="101.venus"
+    )
+    payload = json.loads(manifest_path.read_text())
+    job_id = "101.venus"
+    if mutation == "campaign":
+        payload["campaign"]["configuration"]["domain"]["zg_top_pa"] = 50000
+    elif mutation == "hash":
+        payload["campaign"]["sha256"] = "b" * 64
+    elif mutation in {"commit", "branch", "dirty"}:
+        invalid_git = {"commit": "b" * 40, "branch": "feature", "dirty": True}
+        payload["git"][mutation] = invalid_git[mutation]
+    elif mutation == "cache":
+        payload["paths"]["staged_cache_root"] = str(tmp_path / "other-cache")
+    elif mutation == "unrecorded":
+        job_id = "102.venus"
+    elif mutation == "unpaired":
+        payload["submissions"][0]["dependency"] = "afterok:other"
+    elif mutation == "array_id":
+        job_id = "100[].venus"
+    elif mutation == "injected_id":
+        job_id = "101.venus,other=value"
+    manifest_path.write_text(json.dumps(payload))
+    if mutation == "missing":
+        manifest_path.unlink()
+    if mutation == "manifest_path":
+        manifest_path = manifest_path.parent / "other.json"
+    with pytest.raises(StagedRunManifestError):
+        verify_consolidation_dependency(
+            manifest_path,
+            campaign=_campaign(),
+            staged_cache_root=_manifest_path(tmp_path).parent,
+            git_commit="a" * 40,
+            consolidation_job_id=job_id,
         )

@@ -8,6 +8,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 from typing import Any, Iterator, Mapping
 
@@ -181,6 +182,57 @@ def _identity(payload: Mapping[str, Any]) -> dict[str, Any]:
         for key, value in payload.items()
         if key not in {"created_at", "submissions"}
     }
+
+
+def verify_consolidation_dependency(
+    manifest_path: str | Path,
+    *,
+    campaign: Campaign,
+    staged_cache_root: str | Path,
+    git_commit: str,
+    consolidation_job_id: str,
+) -> str:
+    """Fail closed unless a pending calculation names its own consolidation."""
+    if not re.fullmatch(r"[0-9]+\.[A-Za-z0-9][A-Za-z0-9_.-]*", consolidation_job_id):
+        raise StagedRunManifestError(
+            "Consolidation dependency must be a fully qualified serial PBS job ID."
+        )
+    path = Path(manifest_path)
+    cache_root = Path(_require_absolute_path(staged_cache_root, "staged_cache_root"))
+    if path.resolve() != (cache_root / MANIFEST_NAME).resolve():
+        raise StagedRunManifestError("Dependency manifest must belong to the staged cache.")
+    payload = _load_manifest(path)
+    if payload.get("campaign") != {
+        "sha256": campaign.sha256(),
+        "configuration": campaign.to_mapping(),
+    }:
+        raise StagedRunManifestError("Dependency campaign configuration does not match.")
+    provenance = payload.get("git")
+    if not isinstance(provenance, dict) or any(
+        provenance.get(key) != value
+        for key, value in {
+            "commit": _require_commit(git_commit),
+            "branch": "production_development_staged",
+            "upstream": "origin/production_development_staged",
+            "dirty": False,
+        }.items()
+    ):
+        raise StagedRunManifestError("Dependency production Git provenance does not match.")
+    paths = payload.get("paths")
+    if not isinstance(paths, dict) or paths.get("staged_cache_root") != str(cache_root):
+        raise StagedRunManifestError("Dependency staged cache root does not match.")
+    if not any(
+        isinstance(entry, dict)
+        and entry.get("consolidation_job_id") == consolidation_job_id
+        and isinstance(entry.get("retrieval_job_id"), str)
+        and entry.get("retrieval_job_id")
+        and entry.get("dependency") == f"afterok:{entry['retrieval_job_id']}"
+        for entry in payload["submissions"]
+    ):
+        raise StagedRunManifestError(
+            "Dependency is not a recorded consolidation job for this campaign."
+        )
+    return str(path)
 
 
 @contextmanager

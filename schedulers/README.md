@@ -162,6 +162,23 @@ PROJECT_ROOT=/home/USER/eulerian-heat-budget/production/eulerian_heat_budget-COM
   schedulers/submit_run_budget_production.sh
 ```
 
+To queue calculation while retrieval is still running, set
+`RUN_BUDGET_AFTEROK_JOB_ID` to the consolidation job ID printed by the staging
+wrapper, using the same campaign settings:
+
+```bash
+PROJECT_ROOT=/home/USER/eulerian-heat-budget/production/eulerian_heat_budget-COMMIT \
+  RUN_BUDGET_AFTEROK_JOB_ID=CONSOLIDATION_JOB_ID \
+  schedulers/submit_run_budget_production.sh
+```
+
+This opt-in path verifies that the dependency is a recorded consolidation job
+in the staged `production_run.json`, with matching campaign configuration,
+cache root, and production commit. It submits an `afterok` dependency for both
+serial jobs and arrays. Without this option, submission still requires an
+already consolidated cache. In either mode the calculation checks for the
+consolidated catalog again at runtime before initializing output or computing.
+
 The default result directory is
 `campaign-data/run-budget/<region>/<run-id>/`.
 Each yearly calculation explicitly requests the configured

@@ -1728,6 +1728,85 @@ echo "201.venus"
     assert "production_job_id=201.venus" in result.stdout
 
 
+@pytest.mark.parametrize("end_year", [1940, 1941])
+@pytest.mark.parametrize("dependency", ["101.venus", "102.venus", ""])
+def test_run_budget_submission_can_depend_on_recorded_consolidation(
+    tmp_path, end_year, dependency
+):
+    scheduler_dir = Path(PROJECT_ROOT) / "schedulers"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    _write_fake_production_git(fake_bin / "git")
+    fake_qsub = fake_bin / "qsub"
+    fake_qsub.write_text(
+        """#!/bin/bash
+printf '%s\\n' "$*" >> "${QSUB_LOG:?}"
+case "$*" in
+  *schedule_staged_arco_retrieval_production.sh) echo '100[].venus' ;;
+  *schedule_consolidate_staged_arco_cache.sh) echo '101.venus' ;;
+  *) echo '102[].venus' ;;
+esac
+""",
+        encoding="utf-8",
+    )
+    fake_qsub.chmod(0o755)
+    workspace_root = tmp_path / "workspace"
+    project_root = workspace_root / "production" / "checkout"
+    project_root.mkdir(parents=True)
+    qsub_log = tmp_path / "qsub.log"
+    env = {
+        **os.environ,
+        "PATH": f"{fake_bin}:{os.environ['PATH']}",
+        "PROJECT_ROOT": str(project_root),
+        "EHB_WORKSPACE_ROOT": str(workspace_root),
+        "SCHEDULER_DIR": str(scheduler_dir),
+        "SCRIPT_DIR": str(Path(PROJECT_ROOT) / "scripts"),
+        "PYTHON_EXECUTABLE": sys.executable,
+        "QSUB_BIN": str(fake_qsub),
+        "QSUB_LOG": str(qsub_log),
+        "START_YEAR": "1940",
+        "END_YEAR": str(end_year),
+        "CAMPAIGN_ID": "pnw-layer-canary",
+        "REGION": "pnw_bartusek",
+        "ZG_BOTTOM": "pressure_level",
+        "ZG_BOTTOM_PA": "70000",
+        "ZG_TOP_PA": "50000",
+        "ALLOW_BOTTOM_OVERFLOW": "0",
+        "ENABLE_BENCHMARK_VARIABLES": "0",
+    }
+    subprocess.run(
+        ["bash", str(scheduler_dir / "submit_staged_arco_production.sh")],
+        env=env, capture_output=True, text=True, check=True,
+    )
+    env["RUN_BUDGET_AFTEROK_JOB_ID"] = dependency
+    result = subprocess.run(
+        ["bash", str(scheduler_dir / "submit_run_budget_production.sh")],
+        env=env, capture_output=True, text=True, check=False,
+    )
+    submitted = qsub_log.read_text().splitlines()
+    if dependency != "101.venus":
+        assert result.returncode != 0
+        assert len(submitted) == 2
+        expected = "not consolidated" if not dependency else "not a recorded consolidation"
+        assert expected in result.stderr
+        return
+    assert result.returncode == 0, result.stderr
+    assert len(submitted) == 3
+    assert "-W depend=afterok:101.venus" in submitted[2]
+    assert "RUN_BUDGET_AFTEROK_JOB_ID=101.venus" in submitted[2]
+    assert ("-J 0-1%5" in submitted[2]) == (end_year == 1941)
+    assert ("EHB_SERIAL_TASK_INDEX=0" in submitted[2]) == (end_year == 1940)
+
+    # Queuing behind a dependency does not relax the compute-time cache gate.
+    runtime = subprocess.run(
+        ["bash", "-c", 'source "$SCHEDULER_DIR/production_run_cli_settings.sh"; '
+         'args=(); ehb_build_production_run_budget_args args'],
+        env=env, capture_output=True, text=True, check=False,
+    )
+    assert runtime.returncode != 0
+    assert "not consolidated" in runtime.stderr
+
+
 def _configure_main_stubs(monkeypatch, args):
     _configure_core_stubs(monkeypatch, args)
     monkeypatch.setattr(

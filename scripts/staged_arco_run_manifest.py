@@ -17,6 +17,7 @@ from src_arco.run_manifest import (  # noqa: E402
     build_staged_run_manifest,
     prepare_staged_run_manifest,
     record_staged_submission,
+    verify_consolidation_dependency,
 )
 
 
@@ -135,6 +136,16 @@ def _build_parser() -> argparse.ArgumentParser:
     record.add_argument("--retrieval-job-id", required=True)
     record.add_argument("--consolidation-job-id")
     record.add_argument("--submission-host")
+
+    verify = subparsers.add_parser(
+        "verify-consolidation",
+        help="Validate a pending calculation's recorded consolidation dependency.",
+    )
+    verify.add_argument("--manifest-path", required=True, type=Path)
+    verify.add_argument("--staged-cache-root", required=True, type=Path)
+    verify.add_argument("--git-commit", required=True)
+    verify.add_argument("--consolidation-job-id", required=True)
+    _add_campaign_arguments(verify)
     return parser
 
 
@@ -166,6 +177,14 @@ def main() -> None:
                 consolidation_walltime=args.consolidation_walltime,
             )
             path = prepare_staged_run_manifest(args.manifest_path, payload)
+        elif args.action == "verify-consolidation":
+            path = verify_consolidation_dependency(
+                args.manifest_path,
+                campaign=_campaign_from_args(args),
+                staged_cache_root=args.staged_cache_root,
+                git_commit=args.git_commit,
+                consolidation_job_id=args.consolidation_job_id,
+            )
         else:
             path = record_staged_submission(
                 args.manifest_path,

@@ -5,6 +5,7 @@ set -euo pipefail
 
 PROJECT_ROOT="${PROJECT_ROOT:?PROJECT_ROOT must identify the clean Venus checkout}"
 SCHEDULER_DIR="${SCHEDULER_DIR:-${PROJECT_ROOT}/schedulers}"
+SCRIPT_DIR="${SCRIPT_DIR:-${PROJECT_ROOT}/scripts}"
 SETTINGS_FILE="${PRODUCTION_RUN_CLI_SETTINGS:-${SCHEDULER_DIR}/production_run_cli_settings.sh}"
 QSUB_BIN="${QSUB_BIN:-/opt/pbs/bin/qsub}"
 MAX_PARALLEL="${MAX_PARALLEL:-5}"
@@ -12,7 +13,32 @@ MAX_PARALLEL="${MAX_PARALLEL:-5}"
 source "${SETTINGS_FILE}"
 ehb_require_external_production_paths
 EXPECTED_COMMIT=$(ehb_verify_production_submission_checkout)
-ehb_require_consolidated_staged_cache
+DEPENDENCY_ARGS=()
+if [[ -n "${RUN_BUDGET_AFTEROK_JOB_ID:-}" ]]; then
+  if [[ "${DATA_SOURCE}" != "staged_arco_cache" ]]; then
+    echo "[error] RUN_BUDGET_AFTEROK_JOB_ID requires DATA_SOURCE=staged_arco_cache." >&2
+    exit 2
+  fi
+  if [[ -z "${PYTHON_EXECUTABLE:-}" ]]; then
+    export MAMBA_ROOT_PREFIX="${MAMBA_ROOT_PREFIX:-$HOME/miniconda3}"
+    source "${MAMBA_ROOT_PREFIX}/etc/profile.d/mamba.sh"
+    VENUS_MAMBA_ENV="${VENUS_MAMBA_ENV:-dev_env}"
+    mamba activate "${VENUS_MAMBA_ENV}"
+    PYTHON_EXECUTABLE=$(command -v python)
+  fi
+  VERIFY_ARGS=()
+  ehb_build_staged_campaign_init_args VERIFY_ARGS
+  VERIFY_ARGS=("verify-consolidation" "${VERIFY_ARGS[@]:3}")
+  "${PYTHON_EXECUTABLE}" "${SCRIPT_DIR}/staged_arco_run_manifest.py" \
+    "${VERIFY_ARGS[@]}" \
+    --manifest-path "${STAGED_RUN_MANIFEST_PATH}" \
+    --staged-cache-root "${STAGED_CACHE_ROOT}" \
+    --git-commit "${EXPECTED_COMMIT}" \
+    --consolidation-job-id "${RUN_BUDGET_AFTEROK_JOB_ID}"
+  DEPENDENCY_ARGS=(-W "depend=afterok:${RUN_BUDGET_AFTEROK_JOB_ID}")
+else
+  ehb_require_consolidated_staged_cache
+fi
 
 if [[ ! -x "${QSUB_BIN}" ]]; then
   echo "[error] qsub is not executable: ${QSUB_BIN}" >&2
@@ -55,6 +81,7 @@ EXPORTS+=",LOG_DIR=${LOG_DIR},EHB_WORKSPACE_ROOT=${EHB_WORKSPACE_ROOT}"
 EXPORTS+=",EHB_CAMPAIGN_DATA_ROOT=${EHB_CAMPAIGN_DATA_ROOT}"
 EXPORTS+=",EHB_STAGED_ZARR_ROOT=${EHB_STAGED_ZARR_ROOT}"
 EXPORTS+=",EHB_RUN_BUDGET_ROOT=${EHB_RUN_BUDGET_ROOT},EHB_LOG_ROOT=${EHB_LOG_ROOT}"
+EXPORTS+=",RUN_BUDGET_AFTEROK_JOB_ID=${RUN_BUDGET_AFTEROK_JOB_ID:-}"
 
 echo "[submit] run_id=${RUN_ID}"
 echo "[submit] cache_root=${STAGED_CACHE_ROOT}"
@@ -62,10 +89,12 @@ echo "[submit] output_dir=${PRODUCTION_OUTPUT_DIR}"
 echo "[submit] log_dir=${LOG_DIR}"
 echo "[submit] commit=${EXPECTED_COMMIT}"
 echo "[submit] walltime=${RUN_BUDGET_WALLTIME}"
+echo "[submit] afterok_job_id=${RUN_BUDGET_AFTEROK_JOB_ID:-none}"
 if (( TASK_COUNT == 1 )); then
   echo "[submit] production_serial_year=${START_YEAR}"
   PRODUCTION_JOB_ID=$(
     "${QSUB_BIN}" \
+      "${DEPENDENCY_ARGS[@]}" \
       -C "#NO_PBS_DIRECTIVES" \
       -N eulerian_heat_budget_prod \
       -l select=1:ncpus=8:mem=25gb \
@@ -79,6 +108,7 @@ else
   echo "[submit] production_array=0-${LAST_TASK}%${MAX_PARALLEL}"
   PRODUCTION_JOB_ID=$(
     "${QSUB_BIN}" \
+      "${DEPENDENCY_ARGS[@]}" \
       -J "0-${LAST_TASK}%${MAX_PARALLEL}" \
       -l walltime="${RUN_BUDGET_WALLTIME}" \
       -o "${LOG_DIR}/" \
