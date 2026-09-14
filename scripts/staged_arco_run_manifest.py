@@ -16,8 +16,10 @@ from src_arco.run_manifest import (  # noqa: E402
     StagedRunManifestError,
     build_staged_run_manifest,
     prepare_staged_run_manifest,
+    record_consolidation_retry,
     record_staged_submission,
     verify_consolidation_dependency,
+    verify_consolidation_retry,
 )
 
 
@@ -99,14 +101,7 @@ def _campaign_from_args(args: argparse.Namespace) -> Campaign:
     )
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__)
-    subparsers = parser.add_subparsers(dest="action", required=True)
-
-    prepare = subparsers.add_parser(
-        "prepare",
-        help="Create or validate immutable staged production settings.",
-    )
+def _add_production_arguments(prepare: argparse.ArgumentParser) -> None:
     prepare.add_argument("--manifest-path", required=True, type=Path)
     prepare.add_argument("--run-id", required=True)
     _add_campaign_arguments(prepare)
@@ -127,6 +122,24 @@ def _build_parser() -> argparse.ArgumentParser:
     prepare.add_argument("--retrieval-walltime", required=True)
     prepare.add_argument("--consolidation-select", required=True)
     prepare.add_argument("--consolidation-walltime", required=True)
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="action", required=True)
+
+    prepare = subparsers.add_parser(
+        "prepare",
+        help="Create or validate immutable staged production settings.",
+    )
+    _add_production_arguments(prepare)
+    for action in ("verify-consolidation-retry", "record-consolidation-retry"):
+        retry = subparsers.add_parser(action)
+        _add_production_arguments(retry)
+        retry.add_argument("--retrieval-job-id", required=True)
+        if action == "record-consolidation-retry":
+            retry.add_argument("--consolidation-job-id", required=True)
+            retry.add_argument("--submission-host")
 
     record = subparsers.add_parser(
         "record-submission",
@@ -153,7 +166,9 @@ def main() -> None:
     parser = _build_parser()
     args = parser.parse_args()
     try:
-        if args.action == "prepare":
+        if args.action in {
+            "prepare", "verify-consolidation-retry", "record-consolidation-retry",
+        }:
             campaign = _campaign_from_args(args)
             payload = build_staged_run_manifest(
                 campaign=campaign,
@@ -176,7 +191,18 @@ def main() -> None:
                 consolidation_select=args.consolidation_select,
                 consolidation_walltime=args.consolidation_walltime,
             )
-            path = prepare_staged_run_manifest(args.manifest_path, payload)
+            if args.action == "prepare":
+                path = prepare_staged_run_manifest(args.manifest_path, payload)
+            elif args.action == "verify-consolidation-retry":
+                path = verify_consolidation_retry(
+                    args.manifest_path, payload, retrieval_job_id=args.retrieval_job_id,
+                )
+            else:
+                path = record_consolidation_retry(
+                    args.manifest_path, payload, retrieval_job_id=args.retrieval_job_id,
+                    consolidation_job_id=args.consolidation_job_id,
+                    submission_host=args.submission_host,
+                )
         elif args.action == "verify-consolidation":
             path = verify_consolidation_dependency(
                 args.manifest_path,

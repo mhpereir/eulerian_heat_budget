@@ -1147,7 +1147,7 @@ def test_pbs_production_scheduler_uses_cli_settings(tmp_path):
     assert '--retrieval-select "1:ncpus=8:mem=8gb"' in submission_script
     assert '--retrieval-walltime "48:00:00"' in submission_script
     assert '--consolidation-select "1:ncpus=1:mem=4gb"' in submission_script
-    assert '--consolidation-walltime "12:00:00"' in submission_script
+    assert '--consolidation-walltime "${CONSOLIDATION_WALLTIME}"' in submission_script
     assert "record-submission" in submission_script
     assert '-C "#NO_PBS_DIRECTIVES"' in submission_script
     assert "EHB_SERIAL_TASK_INDEX=0" in submission_script
@@ -1502,6 +1502,99 @@ esac
     assert submission["dependency"] == "afterok:123[].venus"
     assert submission["submission_host"]
     assert submission["submitted_at"]
+
+
+@pytest.mark.parametrize(
+    "mutation", ["", "missing_job", "unknown_job", "campaign", "walltime", "zero_time", "mode"],
+)
+def test_consolidation_only_submission_preserves_shards_and_chains_budget(tmp_path, mutation):
+    scheduler_dir = Path(PROJECT_ROOT) / "schedulers"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    _write_fake_production_git(fake_bin / "git")
+    fake_qsub = fake_bin / "qsub"
+    fake_qsub.write_text(
+        """#!/bin/bash
+printf '%s\\n' "$*" >> "${QSUB_LOG:?}"
+case "$*" in
+  *schedule_staged_arco_retrieval_production.sh) echo '100[].venus' ;;
+  *schedule_consolidate_staged_arco_cache.sh) echo "${FAKE_CONSOLIDATION_ID:-101.venus}" ;;
+  *) echo '103[].venus' ;;
+esac
+""", encoding="utf-8",
+    )
+    fake_qsub.chmod(0o755)
+    workspace_root = tmp_path / "workspace"
+    project_root = workspace_root / "production" / "checkout"
+    project_root.mkdir(parents=True)
+    qsub_log = tmp_path / "qsub.log"
+    env = {
+        **os.environ,
+        "PATH": f"{fake_bin}:{os.environ['PATH']}",
+        "PROJECT_ROOT": str(project_root),
+        "EHB_WORKSPACE_ROOT": str(workspace_root),
+        "SCHEDULER_DIR": str(scheduler_dir),
+        "SCRIPT_DIR": str(Path(PROJECT_ROOT) / "scripts"),
+        "PYTHON_EXECUTABLE": sys.executable,
+        "QSUB_BIN": str(fake_qsub), "QSUB_LOG": str(qsub_log),
+        "START_YEAR": "1940", "END_YEAR": "1941",
+        "CAMPAIGN_ID": "pnw-retry", "REGION": "pnw_bartusek",
+        "ZG_BOTTOM": "pressure_level", "ZG_BOTTOM_PA": "70000", "ZG_TOP_PA": "50000",
+        "ALLOW_BOTTOM_OVERFLOW": "0", "ENABLE_BENCHMARK_VARIABLES": "0",
+    }
+    wrapper = ["bash", str(scheduler_dir / "submit_staged_arco_production.sh")]
+    subprocess.run(wrapper, env=env, capture_output=True, text=True, check=True)
+    cache_root = workspace_root / "campaign-data/staged-zarr/pnw_bartusek/pnw-retry"
+    path = cache_root / "production_run.json"
+    original = json.loads(path.read_text())
+    shard = cache_root / "shards/year=1940/preserved.fixture"
+    shard.parent.mkdir(parents=True)
+    shard.write_bytes(b"do not modify yearly shards")
+    env.update({
+        "CONSOLIDATION_ONLY": "1", "RETRIEVAL_JOB_ID": "100[].venus",
+        "CONSOLIDATION_WALLTIME": "24:00:00", "FAKE_CONSOLIDATION_ID": "102.venus",
+        "FAKE_HEAD": "1" * 40, "FAKE_REMOTE_HEAD": "1" * 40, "RUN_ID": "pnw-retry-new",
+    })
+    if mutation == "missing_job":
+        env.pop("RETRIEVAL_JOB_ID")
+    elif mutation == "unknown_job":
+        env["RETRIEVAL_JOB_ID"] = "200[].venus"
+    elif mutation == "campaign":
+        env["ZG_TOP_PA"] = "30000"
+    elif mutation == "walltime":
+        env["CONSOLIDATION_WALLTIME"] = "24:99:00"
+    elif mutation == "zero_time":
+        env["CONSOLIDATION_WALLTIME"] = "00:00:00"
+    elif mutation == "mode":
+        env["CONSOLIDATION_ONLY"] = "yes"
+    result = subprocess.run(wrapper, env=env, capture_output=True, text=True)
+    submitted = qsub_log.read_text().splitlines()
+    assert shard.read_bytes() == b"do not modify yearly shards"
+    recorded = json.loads(path.read_text())
+    if mutation:
+        assert result.returncode != 0
+        assert len(submitted) == 2
+        assert recorded == original
+        return
+    assert result.returncode == 0, result.stderr
+    assert len(submitted) == 3
+    assert "schedule_consolidate_staged_arco_cache.sh" in submitted[2]
+    assert "-l walltime=24:00:00" in submitted[2]
+    assert "-W depend=afterok:100[].venus" in submitted[2]
+    retry = recorded["submissions"].pop()
+    assert recorded == original
+    assert retry["execution"]["git"]["commit"] == "1" * 40
+    assert retry["execution"]["resources"]["walltime"] == "24:00:00"
+    env["RUN_BUDGET_AFTEROK_JOB_ID"] = "102.venus"
+    result = subprocess.run(
+        ["bash", str(scheduler_dir / "submit_run_budget_production.sh")],
+        env=env, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    submitted = qsub_log.read_text().splitlines()
+    assert len(submitted) == 4
+    assert "-W depend=afterok:102.venus" in submitted[3]
+    assert "EXPECTED_COMMIT=" + "1" * 40 in submitted[3]
 
 
 def test_single_year_staged_submission_uses_serial_pbs_job(tmp_path):

@@ -8,8 +8,10 @@ from src_arco.run_manifest import (
     StagedRunManifestError,
     build_staged_run_manifest,
     prepare_staged_run_manifest,
+    record_consolidation_retry,
     record_staged_submission,
     verify_consolidation_dependency,
+    verify_consolidation_retry,
 )
 
 
@@ -189,6 +191,128 @@ def test_verify_consolidation_dependency_accepts_pending_cache(tmp_path):
     ) == str(manifest_path)
     assert manifest_path.read_bytes() == before
     assert not (manifest_path.parent / "cache.sqlite").exists()
+
+
+def _retry_fixture(tmp_path):
+    path = _manifest_path(tmp_path)
+    prepare_staged_run_manifest(path, _payload(tmp_path))
+    record_staged_submission(
+        path, retrieval_job_id="100[].venus", consolidation_job_id="101.venus",
+    )
+    retry = _payload(tmp_path, commit="b" * 40)
+    retry["run_id"] = "alaska-consolidation-retry"
+    retry["scheduler"]["consolidation_resources"]["walltime"] = "24:00:00"
+    return path, retry
+
+
+def test_consolidation_retry_preserves_producer_and_records_execution(tmp_path):
+    path, retry = _retry_fixture(tmp_path)
+    original = json.loads(path.read_text())
+    before = path.read_bytes()
+    verify_consolidation_retry(path, retry, retrieval_job_id="100[].venus")
+    assert path.read_bytes() == before
+    for _ in range(2):
+        record_consolidation_retry(
+            path, retry, retrieval_job_id="100[].venus", consolidation_job_id="102.venus",
+            submission_host="venus",
+        )
+    result = json.loads(path.read_text())
+    assert len(result["submissions"]) == 2
+    recorded = result["submissions"].pop()
+    assert result == original
+    assert recorded["execution"]["git"]["commit"] == "b" * 40
+    assert recorded["execution"]["resources"]["walltime"] == "24:00:00"
+    assert recorded["dependency"] == "afterok:100[].venus"
+    verify_consolidation_dependency(
+        path, campaign=_campaign(), staged_cache_root=path.parent,
+        git_commit="b" * 40, consolidation_job_id="102.venus",
+    )
+    with pytest.raises(StagedRunManifestError, match="Git provenance"):
+        verify_consolidation_dependency(
+            path, campaign=_campaign(), staged_cache_root=path.parent,
+            git_commit="a" * 40, consolidation_job_id="102.venus",
+        )
+    retry["scheduler"]["consolidation_resources"]["walltime"] = "36:00:00"
+    with pytest.raises(StagedRunManifestError, match="different provenance"):
+        record_consolidation_retry(
+            path, retry, retrieval_job_id="100[].venus", consolidation_job_id="102.venus",
+            submission_host="venus",
+        )
+
+
+@pytest.mark.parametrize(
+    "mutation", ["campaign", "source", "cache", "branch", "dirty", "commit",
+                 "origin", "unknown_job", "injected_job", "manifest_path", "missing"],
+)
+def test_consolidation_retry_rejects_mismatches_before_mutation(tmp_path, mutation):
+    path, retry = _retry_fixture(tmp_path)
+    original_path = path
+    before = path.read_bytes()
+    retrieval = "100[].venus"
+    if mutation in {"campaign", "source"}:
+        retry[mutation] = {}
+    elif mutation == "cache":
+        retry["paths"]["staged_cache_root"] = str(tmp_path / "wrong-cache")
+    elif mutation in {"branch", "dirty", "commit", "origin"}:
+        key = "origin_url" if mutation == "origin" else mutation
+        retry["git"][key] = True if mutation == "dirty" else "wrong"
+    elif mutation == "unknown_job":
+        retrieval = "200[].venus"
+    elif mutation == "injected_job":
+        retrieval = "100[].venus,other=value"
+    elif mutation == "manifest_path":
+        path = path.parent / "other.json"
+        path.write_bytes(before)
+    elif mutation == "missing":
+        path = tmp_path / "missing.json"
+    with pytest.raises(StagedRunManifestError):
+        verify_consolidation_retry(path, retry, retrieval_job_id=retrieval)
+    with pytest.raises(StagedRunManifestError):
+        record_consolidation_retry(
+            path, retry, retrieval_job_id=retrieval, consolidation_job_id="102.venus",
+        )
+    assert original_path.read_bytes() == before
+
+
+@pytest.mark.parametrize("job_id", ["101.venus", "102[].venus", "102.venus,other=value"])
+def test_consolidation_retry_rejects_job_id_conflicts(tmp_path, job_id):
+    path, retry = _retry_fixture(tmp_path)
+    before = path.read_bytes()
+    with pytest.raises(StagedRunManifestError):
+        record_consolidation_retry(
+            path, retry, retrieval_job_id="100[].venus", consolidation_job_id=job_id,
+        )
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "mutation", ["execution", "commit", "dirty", "origin", "cache", "retrieval", "duplicate"],
+)
+def test_retry_dependency_rejects_inconsistent_execution(tmp_path, mutation):
+    path, retry = _retry_fixture(tmp_path)
+    record_consolidation_retry(
+        path, retry, retrieval_job_id="100[].venus", consolidation_job_id="102.venus",
+    )
+    payload = json.loads(path.read_text())
+    entry = payload["submissions"][-1]
+    if mutation == "execution":
+        entry.pop("execution")
+    elif mutation in {"commit", "dirty", "origin"}:
+        key = "origin_url" if mutation == "origin" else mutation
+        entry["execution"]["git"][key] = True if mutation == "dirty" else "wrong"
+    elif mutation == "cache":
+        entry["execution"]["paths"]["staged_cache_root"] = str(tmp_path / "other")
+    elif mutation == "retrieval":
+        entry["retrieval_job_id"] = "200[].venus"
+        entry["dependency"] = "afterok:200[].venus"
+    elif mutation == "duplicate":
+        payload["submissions"].append(entry)
+    path.write_text(json.dumps(payload))
+    with pytest.raises(StagedRunManifestError):
+        verify_consolidation_dependency(
+            path, campaign=_campaign(), staged_cache_root=path.parent,
+            git_commit="b" * 40, consolidation_job_id="102.venus",
+        )
 
 
 @pytest.mark.parametrize(

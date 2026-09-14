@@ -11,9 +11,24 @@ QSUB_BIN="${QSUB_BIN:-/opt/pbs/bin/qsub}"
 MAX_PARALLEL="${MAX_PARALLEL:-5}"
 
 source "${SETTINGS_FILE}"
+CONSOLIDATION_ONLY="${CONSOLIDATION_ONLY:-0}"
+CONSOLIDATION_WALLTIME="${CONSOLIDATION_WALLTIME:-12:00:00}"
 ehb_require_external_production_paths
 EXPECTED_COMMIT=$(ehb_verify_production_submission_checkout)
 
+if [[ "${CONSOLIDATION_ONLY}" != 0 && "${CONSOLIDATION_ONLY}" != 1 ]]; then
+  echo "[error] CONSOLIDATION_ONLY must be 0 or 1." >&2
+  exit 2
+fi
+if [[ "${CONSOLIDATION_ONLY}" == 1 && -z "${RETRIEVAL_JOB_ID:-}" ]]; then
+  echo "[error] CONSOLIDATION_ONLY requires the recorded RETRIEVAL_JOB_ID." >&2
+  exit 2
+fi
+if [[ ! "${CONSOLIDATION_WALLTIME}" =~ ^[0-9]+:[0-5][0-9]:[0-5][0-9]$ ||
+      "${CONSOLIDATION_WALLTIME}" =~ ^0+:00:00$ ]]; then
+  echo "[error] CONSOLIDATION_WALLTIME must be a positive HH:MM:SS duration." >&2
+  exit 2
+fi
 if [[ ! -x "${QSUB_BIN}" ]]; then
   echo "[error] qsub is not executable: ${QSUB_BIN}" >&2
   exit 2
@@ -69,8 +84,12 @@ MANIFEST_ARGS+=(
   --retrieval-select "1:ncpus=8:mem=8gb"
   --retrieval-walltime "48:00:00"
   --consolidation-select "1:ncpus=1:mem=4gb"
-  --consolidation-walltime "12:00:00"
+  --consolidation-walltime "${CONSOLIDATION_WALLTIME}"
 )
+if [[ "${CONSOLIDATION_ONLY}" == 1 ]]; then
+  MANIFEST_ARGS[0]="verify-consolidation-retry"
+  MANIFEST_ARGS+=(--retrieval-job-id "${RETRIEVAL_JOB_ID}")
+fi
 "${PYTHON_EXECUTABLE}" \
   "${SCRIPT_DIR}/staged_arco_run_manifest.py" \
   "${MANIFEST_ARGS[@]}"
@@ -96,7 +115,10 @@ echo "[submit] cache_root=${STAGED_CACHE_ROOT}"
 echo "[submit] commit=${EXPECTED_COMMIT}"
 echo "[submit] log_dir=${LOG_DIR}"
 echo "[submit] manifest=${STAGED_RUN_MANIFEST_PATH}"
-if (( TASK_COUNT == 1 )); then
+echo "[submit] consolidation_walltime=${CONSOLIDATION_WALLTIME}"
+if [[ "${CONSOLIDATION_ONLY}" == 1 ]]; then
+  echo "[submit] reusing_retrieval_job_id=${RETRIEVAL_JOB_ID}"
+elif (( TASK_COUNT == 1 )); then
   echo "[submit] retrieval_serial_year=${START_YEAR}"
   RETRIEVAL_JOB_ID=$(
     "${QSUB_BIN}" \
@@ -120,25 +142,35 @@ else
   )
 fi
 echo "[submit] retrieval_job_id=${RETRIEVAL_JOB_ID}"
-"${PYTHON_EXECUTABLE}" \
-  "${SCRIPT_DIR}/staged_arco_run_manifest.py" \
-  record-submission \
-  --manifest-path "${STAGED_RUN_MANIFEST_PATH}" \
-  --retrieval-job-id "${RETRIEVAL_JOB_ID}" \
-  --submission-host "$(hostname)"
+if [[ "${CONSOLIDATION_ONLY}" == 0 ]]; then
+  "${PYTHON_EXECUTABLE}" \
+    "${SCRIPT_DIR}/staged_arco_run_manifest.py" \
+    record-submission \
+    --manifest-path "${STAGED_RUN_MANIFEST_PATH}" \
+    --retrieval-job-id "${RETRIEVAL_JOB_ID}" \
+    --submission-host "$(hostname)"
+fi
 
 CONSOLIDATION_JOB_ID=$(
   "${QSUB_BIN}" \
     -W "depend=afterok:${RETRIEVAL_JOB_ID}" \
+    -l walltime="${CONSOLIDATION_WALLTIME}" \
     -o "${LOG_DIR}/" \
     -v "${EXPORTS}" \
     "${SCHEDULER_DIR}/schedule_consolidate_staged_arco_cache.sh"
 )
 echo "[submit] consolidation_job_id=${CONSOLIDATION_JOB_ID}"
+if [[ "${CONSOLIDATION_ONLY}" == 1 ]]; then
+  MANIFEST_ARGS[0]="record-consolidation-retry"
+else
+  MANIFEST_ARGS=(
+    record-submission
+    --manifest-path "${STAGED_RUN_MANIFEST_PATH}"
+    --retrieval-job-id "${RETRIEVAL_JOB_ID}"
+  )
+fi
 "${PYTHON_EXECUTABLE}" \
   "${SCRIPT_DIR}/staged_arco_run_manifest.py" \
-  record-submission \
-  --manifest-path "${STAGED_RUN_MANIFEST_PATH}" \
-  --retrieval-job-id "${RETRIEVAL_JOB_ID}" \
+  "${MANIFEST_ARGS[@]}" \
   --consolidation-job-id "${CONSOLIDATION_JOB_ID}" \
   --submission-host "$(hostname)"

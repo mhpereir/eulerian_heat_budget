@@ -70,6 +70,7 @@ Edit or override the values in `production_run_cli_settings.sh`:
 - `RUN_ID` and `PRODUCTION_OUTPUT_DIR`
 - `RUN_BUDGET_WALLTIME` for the per-year calculation limit, defaulting to two
   hours
+- `CONSOLIDATION_WALLTIME` for consolidation, defaulting to `12:00:00`
 
 The default campaign cache root is
 `${STAGED_CACHE_BASE_ROOT}/${CAMPAIGN_ID}`. A campaign ID is permanently bound
@@ -142,6 +143,28 @@ Resubmitting an unchanged campaign is safe. Existing exact tiles are skipped,
 and completed shards must still pass checksum, coverage, campaign, and Git
 validation. Incomplete shards remain isolated from the campaign catalog.
 
+To retry only consolidation after retrieval has completed, use the same
+campaign settings and the recorded retrieval job ID:
+
+```bash
+PROJECT_ROOT=/home/USER/eulerian-heat-budget/production/eulerian_heat_budget-COMMIT \
+  CONSOLIDATION_ONLY=1 RETRIEVAL_JOB_ID='RETRIEVAL_ARRAY_ID[].venus' \
+  CONSOLIDATION_WALLTIME=24:00:00 \
+  schedulers/submit_staged_arco_production.sh
+```
+
+This submits no retrieval tasks and does not delete or rewrite yearly shards.
+It retains `afterok` on the original retrieval job, which must still be known
+to PBS (including successful job history). The full checksum, coverage, and
+producer-provenance checks run again in the consolidation job. The original
+manifest identity and submissions remain unchanged; an appended retry entry
+records the new execution commit, paths, environment, resources, and job ID.
+This permits a reviewed scheduler-only update without relabelling the shards'
+producer commit. Verify scientific compatibility before retrying from a newer
+production tip. Use a fresh `RUN_ID` for the retry logs and calculation outputs.
+Queue calculation with `RUN_BUDGET_AFTEROK_JOB_ID` set to the new consolidation
+ID, from that retry's production commit.
+
 Do not start production heat-budget jobs until the consolidation job succeeds.
 The calculation uses the campaign root:
 
@@ -174,7 +197,8 @@ PROJECT_ROOT=/home/USER/eulerian-heat-budget/production/eulerian_heat_budget-COM
 
 This opt-in path verifies that the dependency is a recorded consolidation job
 in the staged `production_run.json`, with matching campaign configuration,
-cache root, and production commit. It submits an `afterok` dependency for both
+cache root, and production commit (the recorded execution commit for a
+consolidation-only retry). It submits an `afterok` dependency for both
 serial jobs and arrays. Without this option, submission still requires an
 already consolidated cache. In either mode the calculation checks for the
 consolidated catalog again at runtime before initializing output or computing.

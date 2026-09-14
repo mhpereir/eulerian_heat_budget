@@ -173,6 +173,8 @@ def _load_manifest(path: Path) -> dict[str, Any]:
     submissions = payload.get("submissions")
     if not isinstance(submissions, list):
         raise StagedRunManifestError("Staged run manifest submissions must be a list.")
+    if not all(isinstance(entry, dict) for entry in submissions):
+        raise StagedRunManifestError("Staged run manifest submissions must be objects.")
     return payload
 
 
@@ -182,6 +184,21 @@ def _identity(payload: Mapping[str, Any]) -> dict[str, Any]:
         for key, value in payload.items()
         if key not in {"created_at", "submissions"}
     }
+
+
+def _require_production_git(provenance: Any, commit: str | None = None) -> None:
+    expected = {
+        "branch": "production_development_staged",
+        "upstream": "origin/production_development_staged",
+        "dirty": False,
+    }
+    if commit is not None:
+        expected["commit"] = _require_commit(commit)
+    if not isinstance(provenance, dict) or any(
+        provenance.get(key) != value for key, value in expected.items()
+    ):
+        raise StagedRunManifestError("Dependency production Git provenance does not match.")
+    _require_commit(provenance.get("commit"))
 
 
 def verify_consolidation_dependency(
@@ -207,31 +224,116 @@ def verify_consolidation_dependency(
         "configuration": campaign.to_mapping(),
     }:
         raise StagedRunManifestError("Dependency campaign configuration does not match.")
-    provenance = payload.get("git")
-    if not isinstance(provenance, dict) or any(
-        provenance.get(key) != value
-        for key, value in {
-            "commit": _require_commit(git_commit),
-            "branch": "production_development_staged",
-            "upstream": "origin/production_development_staged",
-            "dirty": False,
-        }.items()
-    ):
-        raise StagedRunManifestError("Dependency production Git provenance does not match.")
+    _require_production_git(payload.get("git"))
     paths = payload.get("paths")
     if not isinstance(paths, dict) or paths.get("staged_cache_root") != str(cache_root):
         raise StagedRunManifestError("Dependency staged cache root does not match.")
-    if not any(
-        isinstance(entry, dict)
+    matches = [
+        entry
+        for entry in payload["submissions"]
+        if isinstance(entry, dict)
         and entry.get("consolidation_job_id") == consolidation_job_id
         and isinstance(entry.get("retrieval_job_id"), str)
         and entry.get("retrieval_job_id")
         and entry.get("dependency") == f"afterok:{entry['retrieval_job_id']}"
-        for entry in payload["submissions"]
-    ):
+    ]
+    if len(matches) != 1:
         raise StagedRunManifestError(
             "Dependency is not a recorded consolidation job for this campaign."
         )
+    entry = matches[0]
+    provenance = payload["git"]
+    if entry.get("kind") == "consolidation_retry":
+        execution = entry.get("execution")
+        if not isinstance(execution, dict):
+            raise StagedRunManifestError("Consolidation retry execution provenance is missing.")
+        _verify_retry(path, payload, {**payload, **execution}, entry["retrieval_job_id"])
+        provenance = execution.get("git")
+    _require_production_git(provenance, git_commit)
+    return str(path)
+
+
+def _verify_retry(
+    path: Path, existing: Mapping[str, Any], desired: Mapping[str, Any],
+    retrieval_job_id: str,
+) -> None:
+    if not isinstance(retrieval_job_id, str) or not re.fullmatch(
+        r"[0-9]+(?:\[\])?\.[A-Za-z0-9][A-Za-z0-9_.-]*", retrieval_job_id
+    ):
+        raise StagedRunManifestError("Retry requires a fully qualified retrieval PBS job ID.")
+    for key in ("campaign", "source"):
+        if existing.get(key) != desired.get(key):
+            raise StagedRunManifestError(f"Consolidation retry {key} does not match.")
+    paths = desired.get("paths")
+    existing_paths = existing.get("paths")
+    if not isinstance(paths, Mapping) or not isinstance(existing_paths, Mapping):
+        raise StagedRunManifestError("Consolidation retry paths must be objects.")
+    cache_root = _require_absolute_path(
+        paths.get("staged_cache_root", ""), "staged_cache_root"
+    )
+    if (
+        existing_paths.get("staged_cache_root") != cache_root
+        or path.resolve() != (Path(cache_root) / MANIFEST_NAME).resolve()
+    ):
+        raise StagedRunManifestError("Consolidation retry staged cache does not match.")
+    for payload in (existing, desired):
+        _require_production_git(payload.get("git"))
+    if existing["git"].get("origin_url") != desired["git"].get("origin_url"):
+        raise StagedRunManifestError("Consolidation retry Git origin does not match.")
+    if not any(
+        isinstance(entry, dict)
+        and entry.get("kind") != "consolidation_retry"
+        and entry.get("retrieval_job_id") == retrieval_job_id
+        for entry in existing["submissions"]
+    ):
+        raise StagedRunManifestError("Retry retrieval job is not recorded for this campaign.")
+
+
+def verify_consolidation_retry(
+    manifest_path: str | Path, payload: Mapping[str, Any], *, retrieval_job_id: str,
+) -> str:
+    """Check a consolidation-only submission without changing producer identity."""
+    path = Path(manifest_path)
+    _verify_retry(path, _load_manifest(path), payload, retrieval_job_id)
+    return str(path)
+
+
+def record_consolidation_retry(
+    manifest_path: str | Path, payload: Mapping[str, Any], *, retrieval_job_id: str,
+    consolidation_job_id: str, submission_host: str | None = None,
+    submitted_at: str | None = None,
+) -> str:
+    """Append a retry's execution provenance, preserving the original attempt."""
+    if not re.fullmatch(r"[0-9]+\.[A-Za-z0-9][A-Za-z0-9_.-]*", consolidation_job_id):
+        raise StagedRunManifestError("Retry requires a fully qualified serial PBS job ID.")
+    path = Path(manifest_path)
+    entry = {
+        "kind": "consolidation_retry",
+        "submitted_at": submitted_at or utc_now(),
+        "submission_host": submission_host,
+        "retrieval_job_id": retrieval_job_id,
+        "consolidation_job_id": consolidation_job_id,
+        "dependency": f"afterok:{retrieval_job_id}",
+        "execution": {
+            key: payload[key] for key in ("run_id", "git", "paths", "runtime")
+        },
+    }
+    entry["execution"]["resources"] = payload["scheduler"]["consolidation_resources"]
+    with _manifest_lock(path):
+        existing = _load_manifest(path)
+        _verify_retry(path, existing, payload, retrieval_job_id)
+        for recorded in existing["submissions"]:
+            if recorded.get("consolidation_job_id") == consolidation_job_id:
+                if any(
+                    recorded.get(key) != value
+                    for key, value in entry.items() if key != "submitted_at"
+                ):
+                    raise StagedRunManifestError(
+                        "Consolidation job already has different provenance."
+                    )
+                return str(path)
+        existing["submissions"].append(entry)
+        _atomic_write_json(path, existing)
     return str(path)
 
 
