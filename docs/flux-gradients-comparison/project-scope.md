@@ -9,7 +9,7 @@ must be finalized before the corresponding scientific runs.
 The first objective is to determine how the numerical representation of
 advection affects agreement between integrated budget formulations. We will
 compare temperature-anomaly transport through the control-volume faces with
-the volume integral of temperature-gradient advection, including the boundary
+the volume integral of advection of the same anomaly, including the boundary
 motion required for a changing pressure-coordinate volume.
 
 Near the ground, a pressure derivative can involve a pressure level below the
@@ -79,18 +79,28 @@ the reference implementation. Compression uses full temperature $T$.
 Positive $C$ represents warming. Here $\omega=Dp/Dt$ is the fluid pressure
 velocity, stored as `w` in the inherited canonical dataset.
 
-The gradient terms are
+Define the gradient terms using the same temperature anomaly $T'$ as the
+face-flux calculation:
 
 $$
-G_h=-\int_{\mathcal V(t)}\mathbf v_h\cdot\nabla_p T\,dA\,dp,
-\qquad
-G_v=-\int_{\mathcal V(t)}\omega\frac{\partial T}{\partial p}\,dA\,dp,
-\qquad G=G_h+G_v.
+\begin{aligned}
+G_h&=-\int_{\mathcal V(t)}\mathbf v_h\cdot\nabla_p T'\,dA\,dp,\\
+G_v&=-\int_{\mathcal V(t)}\omega\frac{\partial T'}{\partial p}\,dA\,dp.
+\end{aligned}
+$$
+
+$$
+G=G_h+G_v
+=-\int_{\mathcal V(t)}
+\left(\mathbf v_h\cdot\nabla_p T'
++\omega\frac{\partial T'}{\partial p}\right)dA\,dp.
 $$
 
 Horizontal derivatives are taken at constant pressure, with the appropriate
-spherical metric. Replacing $T$ by $T'$ leaves these spatial gradients
-unchanged because $\overline T$ is spatially uniform at each time.
+spherical metric. Since $\overline T$ is spatially uniform at each time, the
+spatial gradients of $T'$ and $T$ are equal in the continuum. The definitions
+and numerical inputs here use $T'$ consistently, with the same domain mean
+as the face-flux calculation.
 
 For a fixed horizontal footprint and fixed pressure top with a material lower
 surface $p_s(x,y,t)$, define
@@ -98,8 +108,15 @@ surface $p_s(x,y,t)$, define
 $$
 q_s=\left.\frac{\partial p_s}{\partial t}\right|_{x,y},
 \qquad
-B'=\int_A(T_s-\overline T)q_s\,dA.
+B'=\int_A T'_s q_s\,dA.
 $$
+
+Here $T'_s$ is $T'$ evaluated at the material surface $p=p_s(x,y,t)$.
+Introducing $T=\overline T+T'$ into the storage and moving-boundary terms
+produces matching $\overline T\,d\mathcal V/dt$ contributions, which cancel.
+The retained boundary term $B'$ therefore contains only the surface anomaly;
+there is no separate mean-temperature integral or volume-change term to add
+or subtract.
 
 $q_s$ is the Eulerian boundary-pressure tendency intended by the earlier
 notation for surface motion. It is distinct from the fluid value at the
@@ -109,9 +126,9 @@ $$
 \omega(p_s)=q_s+\mathbf v_h(p_s)\cdot\nabla_h p_s
 $$
 
-under the impermeability condition. The selected estimate of $T_s$ is part of
-the experiment definition. $B'$ is the anomaly boundary-motion term, not an
-extra full-temperature $\overline T\,d\mathcal V/dt$ correction.
+under the impermeability condition. The selected surface-temperature
+estimate defines $T'_s$ using the same $\overline T$ as the face-flux
+calculation and is part of the experiment definition.
 
 Let $A_F$ denote the inherited signed anomaly flux through the open faces,
 positive into the control volume. It includes lateral and top faces and a
@@ -249,9 +266,9 @@ The planned surface-information comparison includes:
 This is a proposed experiment matrix, not a claim that separate switches
 already exist. The inherited surface-variable flag adjusts temperature and
 winds together. Specify independently how each candidate affects wall values,
-volume-gradient reconstruction, and $T_s$ in $B'$. Hold the $B'$ temperature
-choice fixed while isolating another effect, then test its sensitivity
-separately.
+volume-gradient reconstruction, and $T'_s$ in $B'$. Hold the surface-anomaly
+reconstruction used in $B'$ fixed while isolating another effect, then test
+its sensitivity separately.
 
 `T2m` and 10 m winds are near-surface diagnostics at different heights. They
 are not automatically the temperature and fluid velocity exactly at $p_s$.
@@ -294,7 +311,7 @@ Using the gradient decomposition, define
 $$
 Z=C+G_v
 =\int_{\mathcal V(t)}\omega
-\left(\frac{RT}{c_p p}-\frac{\partial T}{\partial p}\right)dA\,dp,
+\left(\frac{RT}{c_p p}-\frac{\partial T'}{\partial p}\right)dA\,dp,
 \qquad H=G_h.
 $$
 
