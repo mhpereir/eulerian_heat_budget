@@ -1,0 +1,419 @@
+# Flux-integral and volume-gradient advection comparison
+
+Status: initial draft, 2026-12-03. This document records the project direction
+before calculation changes. Proposed experiments and acceptance thresholds
+must be finalized before the corresponding scientific runs.
+
+## 1. Motivation and project boundary
+
+The first objective is to determine how the numerical representation of
+advection affects agreement between integrated budget formulations. We will
+compare temperature-anomaly transport through the control-volume faces with
+the volume integral of temperature-gradient advection, including the boundary
+motion required for a changing pressure-coordinate volume.
+
+Near the ground, a pressure derivative can involve a pressure level below the
+local surface. Lateral face interpolation also uses two adjacent columns:
+one contributing grid point can be underground even when part of that face
+is atmospheric. Both methods therefore need explicit stencil and geometry
+diagnostics. Neither method is an assumed numerical truth.
+
+The earlier ISCA-EHB report's advection-reconstruction failure motivates a
+controlled comparison. It does not establish that underground temperature
+values caused the discrepancy, or that the diagnosed diabatic residual is an
+independent measure of physical closure. This project will separate those
+questions and preserve unfavorable results.
+
+The second objective is to quantify the cancellation of compression and
+vertical advection and the relationship of their sum to horizontal advection.
+That interpretation will use the numerical evidence from the first stage.
+
+### Branch and baseline decision
+
+| Item | Initial decision |
+| --- | --- |
+| Source repository | [Eulerian Heat Budget](https://github.com/mhpereir/eulerian_heat_budget) |
+| Selected base | `production_development_staged` |
+| Pinned base commit | `c7c5e9f860516101533cf4173ee0a2f6f1412c19` |
+| Research branch | `project/flux-gradients-comparison` |
+| Local checkout name | `EHB-flux-gradients-comparison` |
+| Initial change | Project documentation only |
+| Initial default | Existing face-flux budget |
+
+The staged base was explicitly selected for this study. This is a linked Git
+worktree of the original EHB repository, with shared repository history and
+its own checkout and index. ISCA-EHB remains a separate project and a source
+of candidate methods, tests, and validation ideas.
+
+`project/` identifies an active, longer research effort in this repository.
+It is a naming convention with no automatic Git integration behavior. The
+branch is intended to remain active through both stages. Creation does not
+authorize a later merge, publication, or retirement.
+
+Keep the pinned base as the reference and record any later upstream changes
+explicitly. Review candidate ISCA-EHB changes individually rather than
+importing its complete scientific pipeline. The selected base already
+contains the artifact/reference validation work beginning at `03a4e41`.
+
+## 2. Common mathematical and numerical contract
+
+Use pressure-coordinate volume measure $d\mathcal V=dA\,dp$, with
+
+$$
+\mathcal V(t)=\int_{\mathcal V(t)}dA\,dp,
+\qquad
+\overline T(t)=\frac{1}{\mathcal V(t)}\int_{\mathcal V(t)}T\,dA\,dp,
+\qquad T'=T-\overline T.
+$$
+
+The common storage and compression terms are
+
+$$
+S=\mathcal V\frac{d\overline T}{dt},
+\qquad
+C=\int_{\mathcal V(t)}\frac{R T\omega}{c_p p}\,dA\,dp.
+$$
+
+$R$ is the specific gas constant and $c_p$ the specific heat capacity used by
+the reference implementation. Compression uses full temperature $T$.
+Positive $C$ represents warming. Here $\omega=Dp/Dt$ is the fluid pressure
+velocity, stored as `w` in the inherited canonical dataset.
+
+The gradient terms are
+
+$$
+G_h=-\int_{\mathcal V(t)}\mathbf v_h\cdot\nabla_p T\,dA\,dp,
+\qquad
+G_v=-\int_{\mathcal V(t)}\omega\frac{\partial T}{\partial p}\,dA\,dp,
+\qquad G=G_h+G_v.
+$$
+
+Horizontal derivatives are taken at constant pressure, with the appropriate
+spherical metric. Replacing $T$ by $T'$ leaves these spatial gradients
+unchanged because $\overline T$ is spatially uniform at each time.
+
+For a fixed horizontal footprint and fixed pressure top with a material lower
+surface $p_s(x,y,t)$, define
+
+$$
+q_s=\left.\frac{\partial p_s}{\partial t}\right|_{x,y},
+\qquad
+B'=\int_A(T_s-\overline T)q_s\,dA.
+$$
+
+$q_s$ is the Eulerian boundary-pressure tendency intended by the earlier
+notation for surface motion. It is distinct from the fluid value at the
+surface, which obeys
+
+$$
+\omega(p_s)=q_s+\mathbf v_h(p_s)\cdot\nabla_h p_s
+$$
+
+under the impermeability condition. The selected estimate of $T_s$ is part of
+the experiment definition. $B'$ is the anomaly boundary-motion term, not an
+extra full-temperature $\overline T\,d\mathcal V/dt$ correction.
+
+Let $A_F$ denote the inherited signed anomaly flux through the open faces,
+positive into the control volume. It includes lateral and top faces and a
+fixed-pressure bottom face when present. A material ground surface does not
+contribute a separate open-face flux.
+
+Under pressure-coordinate continuity and consistent boundary conditions, the
+continuum formulations are
+
+$$
+S=A_F+C+D,
+\qquad
+S=G_h+G_v+B'+C+D.
+$$
+
+In the numerical comparison, retain the inherited residual and add a parallel
+residual:
+
+$$
+D_F=S-A_F-C,
+\qquad D_G=S-(G_h+G_v+B')-C.
+$$
+
+The primary method discrepancy is
+
+$$
+\epsilon_A=A_F-(G_h+G_v+B'),
+\qquad D_G-D_F=\epsilon_A.
+$$
+
+This last equality is an arithmetic consistency check when $S$ and $C$ are
+shared. Neither residual is a directly observed or modeled diabatic tendency.
+Smaller residual magnitude alone does not establish greater physical accuracy.
+The methods can agree while sharing an error.
+
+For a fully atmospheric fixed-pressure slab, $B'=0$. A slab intersecting
+terrain has a moving material boundary over part of its footprint. Clipped
+pressure depths, partial cells, and bottom-overflow settings require a
+boundary-motion calculation consistent with the represented volume. Derive
+and test those cases explicitly before applying the simple surface formula.
+
+Within each paired comparison, calculate storage and compression once and
+reuse them. Retain the same input samples, constants, geometry, pressure
+bounds, weights, mean temperature, derivative alignment, and normalization.
+Keep `advection_term` and `diabatic_term` on the face-flux definition initially;
+additional gradient outputs must have explicit names and metadata.
+
+All integrated terms have units $\mathrm{K\,m^2\,Pa\,s^{-1}}$; dividing by
+$\mathcal V$ gives $\mathrm{K\,s^{-1}}$. Any plotting conversion, such as to
+$\mathrm{K\,h^{-1}}$, must be common to both methods and labeled.
+
+Preserve the separate mass diagnostic
+$\delta M=\mathtt{net\_mass\_advection}-d\mathcal V/dt$ and its existing
+heat-scaled diagnostics. Do not silently add them to the default budget.
+Also retain the discrete product-rule difference between
+$\mathcal V D_t\overline T$ and
+$D_t(\mathcal V\overline T)-\overline T D_t\mathcal V$ as a separate storage
+diagnostic. Neither is to be absorbed into the advection comparison.
+
+## 3. Stage 1: advection equivalence and surface sensitivity
+
+### 3.1 Freeze and reproduce the reference
+
+Before introducing a gradient operator, preserve an unmodified face-flux run
+from the pinned base, with its exact inputs, configuration, environment, and
+artifact checksums. Reproduce that result on the project branch. Begin with
+small analytic cases and a bounded real-data sample before extending coverage.
+
+Reuse the inherited artifact/reference validator. When additional variables
+are introduced, define an explicit comparison of retained reference fields
+and validate new fields separately. Do not weaken provenance or finite-data
+checks to obtain a pass. Artifact conformance and scientific acceptance are
+separate outcomes.
+
+### 3.2 Establish adequate input coverage
+
+The base staged cache stores full selected `T`, `w`, and `sp`, but compact
+`u_wall` and `v_wall` fields. Its canonical reconstruction can contain missing
+interior horizontal velocities. The same adapter currently rejects `T2m`,
+`u10`, and `v10`.
+
+Consequently, those existing wall-only caches cannot generally supply $G_h$
+or the proposed surface-variable experiments. Use complete local fields for
+the initial comparisons where available. If a staged input extension is
+needed, specify its full-volume velocity and surface-field coverage, schema,
+cache identity, and validation before implementing it. Never fill missing
+interior winds with zero or infer them from wall values.
+
+Retain vertical neighbors needed by the derivative before trimming the
+integration domain. Preserve original pressure-cell bounds; cropping must not
+silently redefine them. Require exact aligned hourly samples for the initial
+ERA5 comparison, including derivative padding. Reject gaps and duplicates;
+do not manufacture hourly data by time interpolation or timestamp relabeling.
+
+### 3.3 Separate geometry, stencils, and surface information
+
+The initial test progression is:
+
+1. Constant and analytic temperature/velocity fields in a fixed, fully
+   atmospheric pressure slab, including sign and zero-advection controls.
+2. Analytic moving-surface cases with known $B'$ and continuity-consistent
+   velocities, including sloping terrain and explicit boundary conditions.
+3. Controlled resolution and stencil changes, with horizontal, vertical, and
+   time resolution varied separately where suitable inputs exist.
+4. Matched real-data cases spanning fully atmospheric layers and surface-cut
+   cells, followed by an explicitly specified longer validation sample.
+
+For analytic controls, prescribe compatible thermodynamics or a known forcing
+so independent heat-budget error can be evaluated. Include nonzero $B'$ cases;
+constant temperature alone cannot exercise that correction.
+
+Keep the inherited pressure-level-only calculation as one reference variant,
+including its current behavior for finite underground values. Compare it with
+explicit atmospheric-only derivative and reconstruction choices. A one-sided
+or reconstructed stencil can avoid underground values, but its integration
+weights and representation of a partial cell must be tested together.
+Masking values and silently integrating the remaining fraction is insufficient.
+
+Both wall interpolation and volume derivatives require a record of all donor
+points relative to local surface pressure. Report weighted atmospheric
+coverage, finite coverage, underground-stencil use, and surface-intersecting
+wall occupancy separately. A finite pressure-level value is not proof that it
+is atmospheric. Review the ISCA-EHB deepest-above-ground donor treatment as a
+named candidate, not as an inherited baseline assumption.
+
+The planned surface-information comparison includes:
+
+| Variant | Surface temperature information | Surface horizontal winds |
+| --- | --- | --- |
+| Pressure-level reference | No added `T2m` | No added `u10`/`v10` |
+| Temperature sensitivity | Add `T2m` | Retain reference treatment |
+| Wind sensitivity | Retain reference treatment | Add `u10`/`v10` |
+| Combined sensitivity | Add `T2m` | Add `u10`/`v10` |
+
+This is a proposed experiment matrix, not a claim that separate switches
+already exist. The inherited surface-variable flag adjusts temperature and
+winds together. Specify independently how each candidate affects wall values,
+volume-gradient reconstruction, and $T_s$ in $B'$. Hold the $B'$ temperature
+choice fixed while isolating another effect, then test its sensitivity
+separately.
+
+`T2m` and 10 m winds are near-surface diagnostics at different heights. They
+are not automatically the temperature and fluid velocity exactly at $p_s$.
+Document their use as reconstruction inputs, including assumptions and limits.
+Adding them does not guarantee improved closure. During the advection-only
+sensitivities, keep $S$, $C$, and $\overline T$ fixed. A later change to the
+volume temperature representation is a distinct experiment with its own
+reference calculation.
+
+### 3.4 Report distinct notions of closure
+
+Report the following for each named case and method:
+
+- Advection reconstruction: $\epsilon_A$, bias, absolute and normalized RMS,
+  maximum error, correlation, and regression slope, with units and coverage.
+- Mass consistency: $\delta M$, volume tendency, and per-face mass transport.
+- Budget residuals: $D_F$, $D_G$, and their difference, without labeling either
+  residual as measured diabatic heating.
+- Independent accuracy: analytic truth, known forcing, or a compatible
+  independent benchmark where available; include refinement behavior.
+- Sensitivity: component, wall, terrain, stencil, surface-field, and
+  boundary-motion contributions to the observed changes.
+
+Choose absolute and scale-aware relative tolerances before evaluating the
+corresponding real-data result, including treatment of near-zero denominators.
+The earlier report's thresholds are historical evidence, not automatic
+acceptance criteria for every new case. A very high correlation can coexist
+with important amplitude or offset errors.
+
+Keep instantaneous hourly diagnostics primary for numerical equivalence.
+For continuity with ISCA-EHB, the proposed accumulated comparison uses the
+inclusive lag span from -48 through 0 hours, containing 49 samples. Declare
+any alternative windows and their exact sample counts in the experiment
+definition. Do not accumulate across missing hours or seasonal/year gaps.
+
+## 4. Stage 2: vertical cancellation and horizontal advection
+
+Using the gradient decomposition, define
+
+$$
+Z=C+G_v
+=\int_{\mathcal V(t)}\omega
+\left(\frac{RT}{c_p p}-\frac{\partial T}{\partial p}\right)dA\,dp,
+\qquad H=G_h.
+$$
+
+Quantify cancellation between $C$ and $G_v$, then test the correlation and
+regression relationship between $Z$ and $H$. Retain the individual terms and
+report amplitude and covariance as well as correlation. In particular,
+
+$$
+\operatorname{Var}(Z)=\operatorname{Var}(C)+\operatorname{Var}(G_v)
++2\operatorname{Cov}(C,G_v).
+$$
+
+Opposite signs or a negative correlation alone do not demonstrate strong
+cancellation. State regression orientation, centering, normalization, sample
+population, and the handling of serial correlation and overlapping windows.
+Quantify uncertainty with a method appropriate to that dependence.
+
+Keep $B'$ separately visible: it describes boundary motion and is not part of
+the proposed $C+G_v$ diagnostic. Likewise, top/bottom fluxes are not generally
+identical to $G_v$, nor are lateral fluxes generally identical to $G_h$;
+component integration by parts includes continuity and boundary contributions.
+Any component-to-face comparison needs its own derived identity.
+
+Carry Stage 1 uncertainty and sensitivity into Stage 2. A relationship that
+changes substantially with unresolved surface treatment is provisional. The
+combined-integrand expression for $Z$ is an algebraic identity, not independent
+validation when it uses the same numerical derivative. Correlation is not a
+causal attribution of heating mechanisms.
+
+## 5. Directory structure and module responsibilities
+
+Keep the inherited EHB architecture and add study-specific material in named
+subdirectories. This avoids a second copy of the scientific calculation.
+
+| Location | Responsibility | Initial status |
+| --- | --- | --- |
+| `README.md` | Project entry point and scope link | Added with this draft |
+| `docs/flux-gradients-comparison/` | Scope, numerical-method decisions, protocol, and reviewed findings | This scope document only |
+| `experiments/flux-gradients-comparison/` | Versioned case definitions and comparison matrices, with relative paths or configurable roots | Planned |
+| `src/` | Shared operators, gradient/boundary terms, and reusable comparison diagnostics | Inherited; unchanged |
+| `src_arco/` | Any required input-cache extensions and coverage validation | Inherited; unchanged |
+| `scripts/` | Thin experiment and analysis entry points | Inherited; unchanged |
+| `tests/` | Analytic, geometry, regression, and input-contract tests | Inherited; unchanged |
+| `results/flux-gradients-comparison/<run-id>/` | Immutable generated budget files, figures, manifests, and validation reports | Planned; ignored |
+| `tmp/flux-gradients-comparison/` | Disposable local scratch | Planned; ignored |
+
+Create planned paths only when they contain an actual deliverable. Study case
+definitions should separate physical domain and numerical choices from
+machine paths and execution resources. Keep input data read-only and outside
+Git. Small intentional test fixtures may be tracked with provenance; large
+input and generated artifacts may not.
+
+Use one results namespace per run or sensitivity variant and record pairings
+in the comparison manifest. Preserve the existing EHB run metadata and
+artifact validation contracts. Do not overwrite prior outputs, including
+failed or rejected scientific attempts. Track durable runs through command
+center before launching them.
+
+## 6. Verification and integration sequence
+
+1. **Project setup:** create the worktree and this scope draft; review the
+   initial experiment definitions before calculation edits.
+2. **Baseline:** reproduce the pinned face-flux result and freeze its inputs,
+   settings, artifacts, and reference checks.
+3. **Parallel method:** add only the required gradient and boundary operators,
+   with analytic tests and unchanged reference storage, compression, and
+   default face-flux behavior.
+4. **Stage 1 evidence:** execute the agreed surface and resolution comparisons;
+   document both passes and failures against predefined criteria.
+5. **Stage 2 evidence:** evaluate vertical cancellation and horizontal
+   relationships with the supported operators and declared uncertainty.
+6. **Integration review:** assess numerical correctness, reference
+   compatibility, reproducibility, runtime and memory behavior, and scientific
+   evidence before deciding whether any focused changes should return to
+   `production_development_staged`.
+
+Implementation validation uses `dev_env` first, the applicable local quality
+gates and full test suite, and representative execution-path checks when
+backend behavior changes. Scientific runs require named clean commits, input
+identities/checksums, environment and configuration records, and isolated
+artifacts. Review figures at their original resolution as well as numerical
+summaries. Passing artifact validation does not imply scientific acceptance;
+scientific acceptance does not itself authorize integration or retirement.
+
+## 7. Decisions to finalize before implementation or relevant runs
+
+- Initial real-data region, dates, pressure top/bottom, and a longer independent
+  validation sample; distinguish a fixed slab from a surface-following volume.
+- Available complete interior wind fields and near-surface fields; whether an
+  input-cache extension is required for the first real-data experiment.
+- Exact gradient stencils, pressure padding, cut-cell and wall reconstruction,
+  surface-temperature estimator, and boundary-motion discretization.
+- Minimal output schema and how the validator compares legacy fields alongside
+  added diagnostics without concealing metadata differences.
+- Analytic cases, refinement levels, acceptance tolerances, and normalization
+  scales for Stage 1.
+- Stage 2 statistical population, windows, cancellation measures, regression
+  orientation, and uncertainty method.
+
+Domain, period, operator, and window choices must be recorded before examining
+the primary comparison. Later changes retain the initial result and are
+labeled as sensitivity tests or exploratory analyses as appropriate.
+
+Broader Isca experiment management, heatwave attribution, changes to unrelated
+retrieval/deployment machinery, and automatic production integration are
+outside the present scope. Isca output can be considered later as another
+controlled input source through an explicitly scoped adapter.
+
+## 8. Starting implementation references
+
+- [Inherited budget derivation](../Eulerian%20Heat%20Budget%20-%20Reformulation.md)
+- [Inherited architecture and input/output contracts](../code_outline.md)
+- [Existing full-column benchmark strategy](../full-column-benchmarking-strategy.md)
+- [Face construction and surface adjustments](../../src/terms.py)
+- [Geometry and occupancy weights](../../src/weights.py)
+- [Budget assembly](../../src/budget.py)
+- [Staged wall-field storage and reconstruction](../../src_arco/selection.py)
+- [Staged surface-field restriction](../../src_arco/variables.py)
+- [Artifact and reference-run validator](../../scripts/validate_budget_artifacts.py)
+
+These links describe the starting implementation. Future method decisions
+must record the exact commits and experiment definitions they apply to.
