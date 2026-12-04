@@ -205,6 +205,12 @@ separate outcomes.
 
 ### 3.2 Establish adequate input coverage
 
+The [data retrieval and staging investigation](data-retrieval-and-staging.md)
+records the inspected cache limitations, verified source-field availability,
+and proposed full-volume acquisition contract. It recommends retaining all
+37 native pressure levels for the first bounded pilot while preserving the
+original integration domain. These changes are proposed, not implemented.
+
 The base staged cache stores full selected `T`, `w`, and `sp`, but compact
 `u_wall` and `v_wall` fields. Its canonical reconstruction can contain missing
 interior horizontal velocities. The same adapter currently rejects `T2m`,
@@ -349,7 +355,7 @@ subdirectories. This avoids a second copy of the scientific calculation.
 | Location | Responsibility | Initial status |
 | --- | --- | --- |
 | `README.md` | Project entry point and scope link | Added with this draft |
-| `docs/flux-gradients-comparison/` | Scope, numerical-method decisions, protocol, and reviewed findings | This scope document only |
+| `docs/flux-gradients-comparison/` | Scope, numerical-method decisions, protocol, and reviewed findings | Scope and data-retrieval investigation |
 | `experiments/flux-gradients-comparison/` | Versioned case definitions and comparison matrices, with relative paths or configurable roots | Planned |
 | `src/` | Shared operators, gradient/boundary terms, and reusable comparison diagnostics | Inherited; unchanged |
 | `src_arco/` | Any required input-cache extensions and coverage validation | Inherited; unchanged |

@@ -16,6 +16,8 @@ The project has two stages:
 Read the [draft project scope](docs/flux-gradients-comparison/project-scope.md)
 for the mathematical contract, experiment design, directory structure,
 validation requirements, and decisions still to make before implementation.
+The [data retrieval and staging investigation](docs/flux-gradients-comparison/data-retrieval-and-staging.md)
+sets out the required input coverage, cache changes, and research validation path.
 
 The initial project change contains documentation only. The inherited
 face-flux calculation remains the default. Any eventual integration into
