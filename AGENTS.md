@@ -206,6 +206,34 @@ If that nested OpenPBS contract is absent, switch to or branch from
 `production_development_staged` rather than adding Venus assumptions to another
 tip.
 
+## Route the flux-gradient research project
+
+On `project/flux-gradients-comparison`, the user explicitly selected
+`production_development_staged` as the base. The project-specific staging
+contract is the
+[staging implementation plan](docs/flux-gradients-comparison/staging-implementation-plan.md).
+Read it before modifying retrieval, loading, cache contracts, provenance, or
+the project execution adapter. Read the
+[project scope](docs/flux-gradients-comparison/project-scope.md) and
+[numerical-design questions](docs/flux-gradients-comparison/numerical-design-questions.md)
+before changing scientific calculations.
+
+Both new staging modes retrieve all three surface fields; calculation controls
+their use separately. Numerical reconstruction and derivative decisions remain
+deferred. Keep the inherited face-flux calculation as the default.
+
+Future research execution uses the dedicated `ehb-flux-gradients-comparison/`
+Venus workspace and an explicit research context. Preserve the original
+production scripts, paths, and authority checks. The production-only route
+above does not authorize deploying this branch into the original workspace
+or bypassing production preflight. The plan defines the separate adapter to
+implement before research submission. Invoke the Venus and command-center
+workflows when that work is requested.
+
+This conditional research section does not change the authority of the active
+production branches. Do not propagate research settings or integrate this
+branch into production as part of routine instruction synchronization.
+
 ## Definition of done
 
 A change is complete when:

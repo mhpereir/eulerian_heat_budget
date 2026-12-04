@@ -5,22 +5,30 @@ Investigation date: 2026-12-04. Inspected project commit:
 pinned `production_development_staged` base
 `c7c5e9f860516101533cf4173ee0a2f6f1412c19`.
 
-This is an implementation proposal supported by source inspection, small
-synthetic probes, local input metadata, and public ARCO metadata. No retrieval
+This investigation is supported by source inspection, small synthetic probes,
+local input metadata, and public ARCO metadata. No retrieval
 or calculation code was changed, no new ERA5 field samples were downloaded,
 and no remote jobs were submitted. The mathematical definitions remain those
 in the [project scope](project-scope.md).
 
+Following the user's two-mode and Venus-isolation decisions, the
+[staging implementation plan](staging-implementation-plan.md) is now the
+primary resource for agents. It owns the function ledger and implementation
+sequence. This document retains the supporting observations and longer-term
+coverage requirements; unresolved numerical choices are recorded in the
+[numerical-design register](numerical-design-questions.md).
+
 ## 1. Recommendation
 
-Add a versioned full-volume staging contract that stores raw `T`, `u`, `v`,
-`w`, and `sp`, plus `T2m`, `u10`, and `v10` for the surface experiments.
-Retrieve the surface fields once and choose their numerical use separately
-for each calculation. Preserve the existing wall-only cache and face-flux
-path as the reference.
+Add a versioned staging contract with selectable `full-cube` and `flux-cube`
+modes. Both retain raw `T`, `w`, and `sp`, plus `T2m`, `u10`, and `v10`.
+Full cubes additionally retain complete `u` and `v`; flux cubes retain the
+existing compact wall-wind stencils. Retrieve the surface fields in both
+modes and choose their numerical use separately for each calculation.
+Preserve existing wall-only cache reads and the face-flux path as the reference.
 
-For the first bounded pilot, retain all 37 native pressure levels and the
-existing horizontal footprint and halo. This avoids losing vertical stencil
+For the first bounded pilot in either mode, retain all 37 native pressure
+levels and the existing horizontal footprint and halo. This avoids losing vertical stencil
 support before the near-surface operators have been selected. It does not
 change the integration domain. A later compact pressure selection can be
 introduced after its required support is specified and tested.
@@ -28,7 +36,9 @@ introduced after its required support is specified and tested.
 The changes span field selection, cache identity and reconstruction, derivative
 support, validation, campaign metadata, and research execution. Removing the
 surface-variable rejection or storing additional wind values alone would
-leave important parts of the input contract incomplete.
+leave important parts of the input contract incomplete. Initial staging work
+retains the acquired interval explicitly. Automatic seasonal/yearly time
+halos and derivative-specific numerical support remain later follow-ups.
 
 ## 2. Required fields and their roles
 
@@ -196,29 +206,36 @@ and checksums before treating the assembled inputs as a common dataset.
 ### Separate acquisition from numerical treatment
 
 Introduce an explicit acquisition specification, separate from
-`SurfaceBehaviour`. The following names illustrate the required information;
-they are not implemented CLI options or a finalized schema:
+`SurfaceBehaviour`. The updated example below illustrates the full-cube
+contract; use `cube_mode: "flux-cube"` for the compact wind option. These
+fields describe a proposed contract, not implemented CLI options:
 
 ```json
 {
   "cache_schema": "staged_arco_cache_v3",
-  "velocity_storage": "full_volume",
+  "cube_mode": "full-cube",
   "surface_fields": ["T2m", "u10", "v10"],
-  "pressure_coverage": "all_native_levels",
-  "horizontal_support_cells": 1,
-  "time_support_hours": {"before": 1, "after": 1}
+  "pressure_coverage": "native-all",
+  "horizontal_support_cells": 1
 }
 ```
 
-A complete research cache should serve the pressure-level-only, temperature,
+The surface inventory is fixed for both new modes, not an acquisition toggle.
+Actual acquired times belong to the normalized source/time request. Initial
+bounded pilots supply any time padding explicitly; automatic support windows
+are not part of the first staging implementation.
+
+A full-cube research cache should serve the pressure-level-only, temperature,
 wind, and combined surface sensitivities. Numerical settings select how fields
 are used and which estimator supplies the surface anomaly in `B'`. Storing a
 field must not automatically activate it in the budget.
 
-Store canonical full `u` and `v` arrays on the same grid as `T` and `w`.
-Derive face stencils through the existing face routine rather than also
-storing a second copy of the wind values. Preserve raw source values and masks;
-record any decoding and unit conversions. Convert pressure and its bounds
+In `full-cube`, store canonical full `u` and `v` arrays on the same grid as
+`T` and `w`; derive face values through the existing routine without also
+storing a second copy of the winds. In `flux-cube`, keep compact `u_wall` and
+`v_wall` and the existing sparse reconstruction. Both modes retain full-grid
+surface fields. Preserve raw source values and masks; record any decoding
+and unit conversions. Convert pressure and its bounds
 consistently to Pa.
 
 ### Preserve separate support and integration views
@@ -243,7 +260,12 @@ Preserve the original full-coordinate pressure bounds and the requested
 physical faces. Keeping extra support must not change `S`, `C`, or the
 face-flux reference through a different mean or domain selection.
 
-### Treat time support explicitly
+### Treat time support explicitly: numerical and campaign follow-up
+
+The requirements below apply before evaluating the corresponding derivative
+or accumulated diagnostics. The primary staging plan defers automatic
+seasonal/yearly support to a separate change; its initial campaign validation
+continues to enforce the declared season and reject outside-season samples.
 
 For centered hourly storage and surface-motion derivatives, obtaining budget
 samples from `t0` through `t1` requires raw inputs from `t0 - 1 hour` through
@@ -333,11 +355,11 @@ capacity for a new region/profile.
 | --- | --- |
 | `src/specs.py`, `src/cli.py` | Express acquisition capabilities/support independently of surface-treatment choices |
 | `src_arco/variables.py`, `src/io.py` | Share core/surface maps; retain requested surface fields; enforce alignment, units, and method-specific input coverage |
-| `src_arco/selection.py` | Add full-volume selection/reconstruction and preserve derivative support without moving integration faces |
+| `src_arco/selection.py` | Dispatch full-cube and flux-cube selection/reconstruction; retain surface fields in both and preserve support without moving integration faces |
 | `src_arco/cache.py` | Version identity/lookup/reconstruction; validate capabilities for all lookup and resume paths |
 | `scripts/staged_arco_retrieval.py` | Propagate the acquisition specification through parent/child attempts; select all requested fields; preserve bounded materialization, cleanup, and atomic writes |
 | `src_arco/campaign.py`, campaign/manifest CLIs | Version normalized field, profile, support, and time-window settings |
-| `src_arco/shard_artifacts.py`, `src_arco/consolidation.py` | Validate actual field coverage, catalog compatibility, core/support times, checksums, and common source/producer provenance |
+| `src_arco/shard_artifacts.py`, `src_arco/consolidation.py` | Validate actual field coverage, catalog compatibility, declared acquired times, checksums, and common source/producer provenance; core/support time ownership is a later extension |
 | `src_arco/run_manifest.py`, scheduler adapters | Preserve acquisition identity and resource evidence; support an explicitly separate research execution contract |
 | `scripts/run_budget.py`, gradient integration boundary | Keep input support through derivative evaluation while preserving the reference integration view |
 | `tests/` | Extend input-contract, numerical-equivalence, chunk-boundary, campaign/resume, and provenance regressions |
@@ -365,16 +387,24 @@ with a branch override or merge experimental calculations into production
 merely to run a validation job. Track and submit any future remote workload
 through command center and the applicable scheduler workflow.
 
-Implement and verify in this order:
+Use the user-designated `ehb-flux-gradients-comparison/` Venus workspace, with
+separate `development/`, `production/`, and `campaign-data/` paths. The primary
+plan specifies its `EHB_FG_*` settings, path isolation, and new research
+adapter. The actual remote location remains to be verified before deployment.
+
+The primary plan owns the staging implementation order. The broader research
+validation progression is:
 
 1. Define the acquisition specification, capability checks, and legacy/new
    schema dispatch using synthetic full-volume and sparse-wall fixtures.
-2. Support full winds and raw surface fields through selection, writing,
+2. Support both wind modes and raw surface fields through selection, writing,
    reconstruction, identity, campaign, and shard validation. Test a fully
    offline round trip and reject missing required capabilities early.
-3. Add explicit pressure/time support and integration views. Test top/bottom
-   boundaries, terrain, month/year seams, duplicate/conflicting support,
-   missing hours, and local-component misalignment.
+3. Before the numerical comparisons, complete the required pressure/time
+   support and integration views. Test top/bottom boundaries, terrain,
+   month/year seams, missing hours, and local-component misalignment. Automatic
+   campaign time padding and duplicate/shared support ownership are a
+   follow-up to the initial staging changes.
 4. Reproduce the inherited face calculation from matched full-input and staged
    views. Surface fields present but disabled must not activate a sensitivity.
    Check common storage/compression and independently validate new diagnostics.

@@ -1,8 +1,10 @@
 # Flux-integral and volume-gradient advection comparison
 
-Status: initial draft, 2026-12-03. This document records the project direction
-before calculation changes. Proposed experiments and acceptance thresholds
-must be finalized before the corresponding scientific runs.
+Status: scope draft, updated 2026-12-04. This document records the project
+direction before calculation changes. Proposed experiments and acceptance
+thresholds must be finalized before the corresponding scientific runs.
+The [staging implementation plan](staging-implementation-plan.md) is the
+primary agent resource for the next retrieval and loading changes.
 
 ## 1. Motivation and project boundary
 
@@ -205,11 +207,15 @@ separate outcomes.
 
 ### 3.2 Establish adequate input coverage
 
-The [data retrieval and staging investigation](data-retrieval-and-staging.md)
-records the inspected cache limitations, verified source-field availability,
-and proposed full-volume acquisition contract. It recommends retaining all
-37 native pressure levels for the first bounded pilot while preserving the
-original integration domain. These changes are proposed, not implemented.
+The [staging implementation plan](staging-implementation-plan.md) specifies
+the accepted acquisition direction: selectable `flux-cube` and `full-cube`
+wind storage, both always retrieving `T2m`, `u10`, and `v10`. The calculation
+selects whether to use those surface fields. The supporting
+[retrieval investigation](data-retrieval-and-staging.md) records the inspected
+cache limitations and source-field availability. Retaining all 37 native
+pressure levels in both modes is the proposed first-pilot policy; the
+integration domain and face-flux reference selection remain unchanged.
+These changes are planned, not implemented.
 
 The base staged cache stores full selected `T`, `w`, and `sp`, but compact
 `u_wall` and `v_wall` fields. Its canonical reconstruction can contain missing
@@ -217,11 +223,12 @@ interior horizontal velocities. The same adapter currently rejects `T2m`,
 `u10`, and `v10`.
 
 Consequently, those existing wall-only caches cannot generally supply $G_h$
-or the proposed surface-variable experiments. Use complete local fields for
-the initial comparisons where available. If a staged input extension is
-needed, specify its full-volume velocity and surface-field coverage, schema,
-cache identity, and validation before implementing it. Never fill missing
-interior winds with zero or infer them from wall values.
+or the proposed surface-variable experiments. The planned extension preserves
+legacy cache reads while introducing versioned mode, inventory, coverage,
+and provenance contracts. A `full-cube` can serve both advection methods; a
+`flux-cube` cannot satisfy a full horizontal gradient request. Complete local
+fields remain a candidate for bounded reference comparisons. Never fill
+missing interior winds with zero or infer them from wall values.
 
 Retain vertical neighbors needed by the derivative before trimming the
 integration domain. Preserve original pressure-cell bounds; cropping must not
@@ -230,6 +237,14 @@ ERA5 comparison, including derivative padding. Reject gaps and duplicates;
 do not manufacture hourly data by time interpolation or timestamp relabeling.
 
 ### 3.3 Separate geometry, stencils, and surface information
+
+The [numerical-design register](numerical-design-questions.md) records the
+unresolved choice of surface sample locations, three-point versus two-point
+derivatives, collocation and quadrature, and the surface-anomaly estimator.
+It distinguishes a cut cell containing a valid pressure-level center from
+an occupied part of the next lower cell whose center is underground. These
+questions are deferred numerical work; staging must not settle them through
+blending, regridding, or donor replacement.
 
 The initial test progression is:
 
@@ -355,11 +370,12 @@ subdirectories. This avoids a second copy of the scientific calculation.
 | Location | Responsibility | Initial status |
 | --- | --- | --- |
 | `README.md` | Project entry point and scope link | Added with this draft |
-| `docs/flux-gradients-comparison/` | Scope, numerical-method decisions, protocol, and reviewed findings | Scope and data-retrieval investigation |
+| `docs/flux-gradients-comparison/` | Scope, primary staging implementation plan, numerical-design questions, and supporting investigation | Documentation only |
 | `experiments/flux-gradients-comparison/` | Versioned case definitions and comparison matrices, with relative paths or configurable roots | Planned |
 | `src/` | Shared operators, gradient/boundary terms, and reusable comparison diagnostics | Inherited; unchanged |
 | `src_arco/` | Any required input-cache extensions and coverage validation | Inherited; unchanged |
 | `scripts/` | Thin experiment and analysis entry points | Inherited; unchanged |
+| `schedulers/flux_gradients_comparison/` | Dedicated Venus research settings, preflight, and submission/worker scripts | Planned; see staging plan |
 | `tests/` | Analytic, geometry, regression, and input-contract tests | Inherited; unchanged |
 | `results/flux-gradients-comparison/<run-id>/` | Immutable generated budget files, figures, manifests, and validation reports | Planned; ignored |
 | `tmp/flux-gradients-comparison/` | Disposable local scratch | Planned; ignored |
@@ -369,6 +385,14 @@ definitions should separate physical domain and numerical choices from
 machine paths and execution resources. Keep input data read-only and outside
 Git. Small intentional test fixtures may be tracked with provenance; large
 input and generated artifacts may not.
+
+On Venus, all project deployment and data paths use the separate
+`ehb-flux-gradients-comparison/` workspace with `development/`, `production/`,
+and `campaign-data/` subdirectories. The staging plan defines the new
+`EHB_FG_*` configuration and checks that isolate it from the existing project.
+Its `production/` directory is for pinned research execution checkouts; it
+does not make this branch a production integration branch. Verify the actual
+remote location before deployment.
 
 Use one results namespace per run or sensitivity variant and record pairings
 in the comparison manifest. Preserve the existing EHB run metadata and
@@ -382,14 +406,17 @@ center before launching them.
    initial experiment definitions before calculation edits.
 2. **Baseline:** reproduce the pinned face-flux result and freeze its inputs,
    settings, artifacts, and reference checks.
-3. **Parallel method:** add only the required gradient and boundary operators,
+3. **Input staging:** implement the two-mode/raw-surface contract through the
+   function-level handoffs in the staging plan, with legacy compatibility and
+   separate Venus execution paths. Numerical choices remain deferred.
+4. **Parallel method:** add only the required gradient and boundary operators,
    with analytic tests and unchanged reference storage, compression, and
    default face-flux behavior.
-4. **Stage 1 evidence:** execute the agreed surface and resolution comparisons;
+5. **Stage 1 evidence:** execute the agreed surface and resolution comparisons;
    document both passes and failures against predefined criteria.
-5. **Stage 2 evidence:** evaluate vertical cancellation and horizontal
+6. **Stage 2 evidence:** evaluate vertical cancellation and horizontal
    relationships with the supported operators and declared uncertainty.
-6. **Integration review:** assess numerical correctness, reference
+7. **Integration review:** assess numerical correctness, reference
    compatibility, reproducibility, runtime and memory behavior, and scientific
    evidence before deciding whether any focused changes should return to
    `production_development_staged`.
@@ -406,8 +433,8 @@ scientific acceptance does not itself authorize integration or retirement.
 
 - Initial real-data region, dates, pressure top/bottom, and a longer independent
   validation sample; distinguish a fixed slab from a surface-following volume.
-- Available complete interior wind fields and near-surface fields; whether an
-  input-cache extension is required for the first real-data experiment.
+- Exact pilot inputs, including whether to reuse existing complete local core
+  fields or acquire both modes through the planned staged extension.
 - Exact gradient stencils, pressure padding, cut-cell and wall reconstruction,
   surface-temperature estimator, and boundary-motion discretization.
 - Minimal output schema and how the validator compares legacy fields alongside
@@ -428,6 +455,9 @@ controlled input source through an explicitly scoped adapter.
 
 ## 8. Starting implementation references
 
+- [Primary staging implementation plan](staging-implementation-plan.md)
+- [Deferred numerical-design questions](numerical-design-questions.md)
+- [Supporting data-retrieval investigation](data-retrieval-and-staging.md)
 - [Inherited budget derivation](../Eulerian%20Heat%20Budget%20-%20Reformulation.md)
 - [Inherited architecture and input/output contracts](../code_outline.md)
 - [Existing full-column benchmark strategy](../full-column-benchmarking-strategy.md)
