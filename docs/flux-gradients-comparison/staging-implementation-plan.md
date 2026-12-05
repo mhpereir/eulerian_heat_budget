@@ -321,9 +321,32 @@ must state which points their operator actually requires.
 | `src_arco/selection.py` | `select_wall_only_tile()` | None | Preserve the exact existing `u_wall`/`v_wall` stencil selection; additionally retain the full horizontal `T2m`, `u10`, and `v10` fields for new v3 writes. |
 | `src_arco/selection.py` | `select_staging_vertical_extent()` | **new** `vertical_coverage_indices(ds, request, *, halo_levels)`, `select_staging_extent(ds, request, staging_spec)` | Share core/support index calculation. Preserve an explicit zero-padding path for legacy/core views; new `integration` acquisition uses one native level on each side, clipped at 1000/1 hPa. `native-all` retains all levels. Return core mapping and endpoint-clipping information; preserve original bounds and horizontal semantics. |
 | `src_arco/selection.py` | Preserve `wall_stencil_indices()` and sparse expansion helpers | **new** `select_full_cube_tile(ds, request)` | Retain canonical full `u`/`v` plus common fields on the same selected grid, without also storing duplicate wall winds. |
-| `src_arco/selection.py` | `reconstruct_budget_dataset()` | **new** `reconstruct_full_cube_dataset()` | Dispatch from the validated tile contract; full cubes return complete winds, flux cubes use the existing sparse reconstruction. Both preserve surface fields and bounds. |
+| `src_arco/selection.py` | `reconstruct_budget_dataset()` | **rename to** `reconstruct_sparse_cube_dataset()`; **new** `reconstruct_full_cube_dataset()` | Use parallel names for sparse and complete wind reconstruction. Both return the canonical dataset and preserve surface fields and bounds; dispatch belongs in `cache.load_cache_dataset()`. |
 | `src_arco/selection.py` | `reconstruct_benchmark_dataset()`, `_add_wall_only_benchmark_variables()` as needed for dispatch | None unless required to share the existing benchmark selector | Keep optional benchmarks compatible with either wind layout. Benchmark wall arrays may remain compact; full wind storage does not imply new benchmark physics. |
 | `src_arco/cache.py` | `build_arco_cache_tile()` | None | Accept `staging_spec`, select support once, and dispatch to the appropriate tile builder. |
+
+Use `reconstruct_sparse_cube_dataset(tile, request)` for the existing sparse
+implementation and `reconstruct_full_cube_dataset(tile, request)` for the new
+full-wind implementation. Both datasets serve budget calculations, so
+`budget` does not distinguish their responsibilities. Here `sparse` refers
+to horizontal wind coverage: `T`, `w`, `sp`, and available surface fields
+remain complete on the selected grid; reconstructed `u`/`v` retain deliberate
+interior NaNs. It does not imply a sparse-matrix storage format.
+
+Dispatch in `cache.load_cache_dataset()` using the validated tile contract:
+legacy v2 and new `flux-cube` tiles use the sparse routine; `full-cube` tiles
+use the full routine. Keep the separate benchmark reconstruction route.
+The old `reconstruct_budget_dataset()` name is replaced, rather than reused
+for a second dispatcher.
+
+During implementation, update its call in `src_arco/cache.py` and both calls
+in `tests/test_arco_cache.py`, including the sparse reconstruction test name.
+Also update the matching Pytest `-k` expression in
+`schedulers/schedule_staged_wall_graph_smoke.sh`; otherwise the renamed test
+could silently disappear from that smoke suite. This is a test-selection
+maintenance change, with no change to scheduler paths or production defaults.
+The rename itself must preserve legacy numerical behavior, tile identities,
+and on-disk cache compatibility.
 
 No changes to `_adjust_surface_field()`, face averaging, derivative operators,
 or occupancy weights belong in these builders. Preserve `T`, `w`, `sp`, and
@@ -480,6 +503,11 @@ Extend `test_arco_cache.py`, `test_io.py`, `test_run_budget.py`,
 Add focused `test_staging_contract.py` and `test_flux_gradients_project.py`
 modules for the new contracts and path preflight. Prefer tests of observable
 contracts to assertions tied to internal helper structure.
+
+For the reconstruction rename, retain the existing sparse shape/NaN and
+face-budget equivalence checks under the new name, and verify complete wind
+coverage for the full routine. Confirm with Pytest collection that the updated
+smoke selector still includes the renamed sparse reconstruction test.
 
 The vertical-padding checks must also show that halo-only samples have zero
 integration contribution, `core` loading reproduces the unpadded face result,
