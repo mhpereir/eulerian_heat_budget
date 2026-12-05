@@ -7,6 +7,7 @@ set -euo pipefail
 : "${EHB_FG_MAMBA_ROOT:?Set the Mamba installation root}"
 export EHB_FG_WORKSPACE_ROOT EHB_FG_PROJECT_ROOT EHB_FG_SETTINGS_FILE EHB_FG_MAMBA_ROOT
 export EHB_FG_MAMBA_ENV="${EHB_FG_MAMBA_ENV:-dev_env}"
+export MAMBA_ROOT_PREFIX="${EHB_FG_MAMBA_ROOT}"
 source "${EHB_FG_MAMBA_ROOT}/etc/profile.d/mamba.sh"
 mamba activate "${EHB_FG_MAMBA_ENV}"
 python -c 'import sys; print(sys.executable)'
