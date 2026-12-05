@@ -1,5 +1,5 @@
-import sys
 import os
+import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,11 +11,19 @@ if PROJECT_ROOT not in sys.path:
 import dask
 import xarray as xr
 
-from src import config, cli, specs, io, validate, grid, budget, run_outputs
-from src import plot_results
+from src import (
+    budget,
+    cli,
+    config,
+    grid,
+    io,
+    plot_results,
+    run_outputs,
+    specs,
+    terms,
+    validate,
+)
 from src_arco import variables as arco_variables
-
-from src import terms
 
 
 @dataclass(frozen=True)
@@ -27,6 +35,7 @@ class ProductionOptions:
     year: int | None
     overwrite_output: bool
 
+
 BOUND_ARGS = ("lat_min", "lat_max", "lon_min", "lon_max")
 
 
@@ -37,19 +46,27 @@ def _resolve_bbox_from_cli(args) -> tuple[float, float, float, float]:
     if region is not None:
         if provided_bounds:
             flags = ", ".join(f"--{name.replace('_', '-')}" for name in provided_bounds)
-            raise ValueError(f"--region cannot be combined with explicit bbox flags: {flags}")
+            raise ValueError(
+                f"--region cannot be combined with explicit bbox flags: {flags}"
+            )
         return config.REGIONS[region]
 
     if len(provided_bounds) != len(BOUND_ARGS):
         required_flags = ", ".join(f"--{name.replace('_', '-')}" for name in BOUND_ARGS)
-        raise ValueError(f"Provide --region or all explicit bbox flags: {required_flags}")
+        raise ValueError(
+            f"Provide --region or all explicit bbox flags: {required_flags}"
+        )
 
-    lat_min, lat_max, lon_min, lon_max = (float(getattr(args, name)) for name in BOUND_ARGS)
+    lat_min, lat_max, lon_min, lon_max = (
+        float(getattr(args, name)) for name in BOUND_ARGS
+    )
     return lat_min, lat_max, lon_min, lon_max
 
 
 def build_request_from_cli(args) -> specs.DomainRequest:
-    zg_bottom = args.zg_bottom if args.zg_bottom is not None else config.DEFAULT_ZG_BOT_MODE
+    zg_bottom = (
+        args.zg_bottom if args.zg_bottom is not None else config.DEFAULT_ZG_BOT_MODE
+    )
     zg_bottom_pressure = (
         args.zg_bottom_pa if args.zg_bottom_pa is not None else config.DEFAULT_ZG_BOT_PA
     )
@@ -59,11 +76,16 @@ def build_request_from_cli(args) -> specs.DomainRequest:
     bbox = _resolve_bbox_from_cli(args)
     return specs.DomainRequest(
         bbox=bbox,
-        margin_n=args.margin_n if args.margin_n is not None else config.DEFAULT_MARGIN_N,
-        zg_top_pressure=args.zg_top_pa if args.zg_top_pa is not None else config.DEFAULT_ZG_TOP_PA,
+        margin_n=args.margin_n
+        if args.margin_n is not None
+        else config.DEFAULT_MARGIN_N,
+        zg_top_pressure=args.zg_top_pa
+        if args.zg_top_pa is not None
+        else config.DEFAULT_ZG_TOP_PA,
         zg_bottom=zg_bottom,
         zg_bottom_pressure=zg_bottom_pressure,
     )
+
 
 def build_surface_behaviour_from_cli(args) -> specs.SurfaceBehaviour:
     use_surface_variables = (
@@ -72,23 +94,35 @@ def build_surface_behaviour_from_cli(args) -> specs.SurfaceBehaviour:
         else config.DEFAULT_USE_SURFACE_VARIABLES
     )
 
-    if use_surface_variables and getattr(args, "data_source", None) == "staged_arco_cache":
-        arco_variables.require_no_surface_variables(
-            specs.SurfaceBehaviour(
-                allow_bottom_overflow=True,
-                use_surface_variables=True,
-                surface_variable_mode=None,
-            )
+    if (use_surface_variables) and (
+        (args.surface_variable_mode is None or args.surface_variable_mode == "none")
+        and config.DEFAULT_SURFACE_VARIABLE_MODE == "none"
+    ):
+        raise ValueError(
+            "surface_variable_mode must be set when use_surface_variables is True"
         )
 
-    if use_surface_variables:
-        if (args.surface_variable_mode is None or args.surface_variable_mode == 'none') and config.DEFAULT_SURFACE_VARIABLE_MODE == 'none':
-            raise ValueError("surface_variable_mode must be set when use_surface_variables is True")
-
     return specs.SurfaceBehaviour(
-        allow_bottom_overflow=args.allow_bottom_overflow if args.allow_bottom_overflow is not None else config.DEFAULT_ALLOW_BOTTOM_OVERFLOW,
+        allow_bottom_overflow=args.allow_bottom_overflow
+        if args.allow_bottom_overflow is not None
+        else config.DEFAULT_ALLOW_BOTTOM_OVERFLOW,
         use_surface_variables=use_surface_variables,
-        surface_variable_mode=args.surface_variable_mode if args.surface_variable_mode is not None else config.DEFAULT_SURFACE_VARIABLE_MODE
+        surface_variable_mode=args.surface_variable_mode
+        if args.surface_variable_mode is not None
+        else config.DEFAULT_SURFACE_VARIABLE_MODE,
+    )
+
+
+def build_input_requirements_from_cli(args) -> specs.InputRequirements:
+    surface = build_surface_behaviour_from_cli(args)
+    if surface.use_surface_variables and surface.surface_variable_mode != "combined":
+        raise ValueError(
+            "Enabled surface variables currently require --surface-variable-mode combined."
+        )
+    return specs.InputRequirements(
+        winds="faces",
+        surface_fields=surface.use_surface_variables,
+        pressure_view="core",
     )
 
 
@@ -124,7 +158,9 @@ def build_data_source_from_cli(
         )
     elif args.data_source == "staged_arco_cache":
         if args.staged_cache_root is None:
-            raise ValueError("--data-source staged_arco_cache requires --staged-cache-root.")
+            raise ValueError(
+                "--data-source staged_arco_cache requires --staged-cache-root."
+            )
         return specs.DataSourceConfig(
             kind="staged_arco_cache",
             staged_cache_root=args.staged_cache_root,
@@ -156,16 +192,24 @@ def build_production_options_from_cli(args) -> ProductionOptions | None:
             or args.production_start_year is not None
             or args.production_end_year is not None
         ):
-            raise ValueError("Production CLI arguments require --production-output-dir.")
+            raise ValueError(
+                "Production CLI arguments require --production-output-dir."
+            )
         if args.overwrite_output and not args.write_netcdf:
-            raise ValueError("--overwrite-output requires --write-netcdf or --production-output-dir.")
+            raise ValueError(
+                "--overwrite-output requires --write-netcdf or --production-output-dir."
+            )
         return None
 
     if args.output_root is not None:
-        raise ValueError("--output-root cannot be combined with --production-output-dir.")
+        raise ValueError(
+            "--output-root cannot be combined with --production-output-dir."
+        )
 
     if args.write_netcdf:
-        raise ValueError("--write-netcdf cannot be combined with --production-output-dir.")
+        raise ValueError(
+            "--write-netcdf cannot be combined with --production-output-dir."
+        )
 
     if args.init_production_manifest:
         if args.production_start_year is None or args.production_end_year is None:
@@ -173,7 +217,9 @@ def build_production_options_from_cli(args) -> ProductionOptions | None:
                 "--init-production-manifest requires --production-start-year and --production-end-year."
             )
         if args.production_start_year > args.production_end_year:
-            raise ValueError("--production-start-year cannot exceed --production-end-year.")
+            raise ValueError(
+                "--production-start-year cannot exceed --production-end-year."
+            )
         return ProductionOptions(
             output_dir=args.production_output_dir,
             init_manifest=True,
@@ -262,9 +308,9 @@ def main(args=None) -> None:
 
     if production_options is not None and production_options.init_manifest:
         SourceCfg = build_data_source_from_cli(args, use_default_time_window=False)
-        if SourceCfg.kind == "staged_arco_cache":
-            arco_variables.require_no_surface_variables(SurfaceSpecs)
-        production_paths = run_outputs.prepare_production_paths(production_options.output_dir)
+        production_paths = run_outputs.prepare_production_paths(
+            production_options.output_dir
+        )
         manifest_path = run_outputs.write_production_manifest(
             production_paths,
             production_start_year=production_options.start_year,  # type: ignore[arg-type]
@@ -279,8 +325,6 @@ def main(args=None) -> None:
         return
 
     SourceCfg = build_data_source_from_cli(args)
-    if SourceCfg.kind == "staged_arco_cache":
-        arco_variables.require_no_surface_variables(SurfaceSpecs)
 
     if production_options is not None:
         production_paths = run_outputs.prepare_production_paths(
@@ -293,7 +337,9 @@ def main(args=None) -> None:
             overwrite=production_options.overwrite_output,
         )
         if production_paths.plot_dir is None:
-            raise ValueError("Production yearly runs require a year-specific plot directory.")
+            raise ValueError(
+                "Production yearly runs require a year-specific plot directory."
+            )
         plot_dir = production_paths.plot_dir
         print(f"Using production manifest {manifest_path}")
         print(f"Saving yearly output to {yearly_output_path}")
@@ -317,29 +363,35 @@ def main(args=None) -> None:
                 print(f"Saving constant-temperature output to {constant_t_output_path}")
         print(f"Saving plots to {plot_dir}")
 
-    ds_merged = io.load_dataset(SourceCfg, SurfaceSpecs, request)
-    
+    ds_merged = io.load_dataset(
+        SourceCfg,
+        SurfaceSpecs,
+        request,
+        requirements=build_input_requirements_from_cli(args),
+    )
+
     # Validate merged dataset against strict schema
     validate.validate_schema(ds_merged)
 
     ds_bench = None
     if args.include_benchmark_variables:
         if SourceCfg.kind == "arco_era5":
-            ds_bench = io.load_arco_benchmark_fluxes(SourceCfg, arco_variables.ARCO_BENCHMARK_VAR_MAP)
+            ds_bench = io.load_arco_benchmark_fluxes(
+                SourceCfg, arco_variables.ARCO_BENCHMARK_VAR_MAP
+            )
         elif SourceCfg.kind == "staged_arco_cache":
             ds_bench = io.load_staged_arco_benchmark_fluxes(SourceCfg, request)
-
-
 
     # print(ds_bench)
     # print(ds_bench['Fx_mass'].sel(lon=360-130, lat=50, method='nearest').values) #type: ignore
     # print(ds_bench['Fx_heat'].sel(lon=360-130, lat=50, method='nearest').values) #type: ignore
 
-
     # Determine domain extent based on grid and config margin
-    ds_domain, ds_halo, DomainSpecs = grid.determine_domain(ds_merged, request, eager_loading=True)
+    ds_domain, ds_halo, DomainSpecs = grid.determine_domain(
+        ds_merged, request, eager_loading=True
+    )
 
-    print('Proceeding with', DomainSpecs)
+    print("Proceeding with", DomainSpecs)
 
     if production_options is None:
         if ad_hoc_run_paths is None:
@@ -363,8 +415,8 @@ def main(args=None) -> None:
         integral_diagnostics_flag=True,
         plot_dir=plot_dir,
         plot_flag=diagnostic_plots,
-        benchmark_ds=ds_bench
-    ) #already computed before returning
+        benchmark_ds=ds_bench,
+    )  # already computed before returning
 
     if production_options is not None:
         if yearly_output_path is None:
@@ -384,14 +436,18 @@ def main(args=None) -> None:
         print(f"Saved ad hoc output to {ad_hoc_output_path}")
 
     if diagnostic_plots:
-        plot_results.plot_budget_terms_hourly(result, smoothing_window=1, plot_dir=plot_dir)
-        plot_results.plot_budget_terms_hourly(result, smoothing_window=24, plot_dir=plot_dir)
+        plot_results.plot_budget_terms_hourly(
+            result, smoothing_window=1, plot_dir=plot_dir
+        )
+        plot_results.plot_budget_terms_hourly(
+            result, smoothing_window=24, plot_dir=plot_dir
+        )
         plot_results.plot_budget_terms_day_bin(result, plot_dir=plot_dir)
         # plot_results.plot_diabatic_terms_day_bin(result, plot_dir=plot_dir)
 
     if constant_temperature_test:
         # testing to see if a constant temperature field, yields a net heat advection error comparable to the estimated advection error from mass continuity (delta_mass * T_scale)
-        constant_t_plot_dir = plot_dir + '/constant_T'
+        constant_t_plot_dir = plot_dir + "/constant_T"
         if diagnostic_plots:
             os.makedirs(constant_t_plot_dir, exist_ok=True)
 
@@ -399,15 +455,13 @@ def main(args=None) -> None:
         # ds_domain_test['T'] = xr.full_like(ds_domain['T'], result.T_scale)
 
         ds_domain_test = ds_domain.assign(
-            T = xr.full_like(ds_domain['T'], result.T_scale)
+            T=xr.full_like(ds_domain["T"], result.T_scale)
         )
 
         # ds_halo_test = ds_halo.copy(deep=True)
         # ds_halo_test['T'] = xr.full_like(ds_halo['T'], result.T_scale)
 
-        ds_halo_test = ds_halo.assign(
-            T = xr.full_like(ds_halo['T'], result.T_scale)
-        )
+        ds_halo_test = ds_halo.assign(T=xr.full_like(ds_halo["T"], result.T_scale))
 
         if SurfaceSpecs.use_surface_variables:
             ds_domain_test = ds_domain_test.assign(
@@ -417,8 +471,6 @@ def main(args=None) -> None:
                 T2m=xr.full_like(ds_halo_test["T2m"], result.T_scale)
             )
 
-
-
         result_test = budget.calculate_budget(
             ds_domain_test,
             ds_halo_test,
@@ -427,7 +479,7 @@ def main(args=None) -> None:
             integral_diagnostics_flag=True,
             plot_dir=constant_t_plot_dir,
             plot_flag=diagnostic_plots,
-            test_constant_T=True
+            test_constant_T=True,
         )
 
         if constant_t_output_path is not None:
@@ -439,9 +491,13 @@ def main(args=None) -> None:
             print(f"Saved constant-temperature output to {constant_t_output_path}")
 
         if diagnostic_plots:
-            plot_results.plot_budget_terms_day_bin(result_test, plot_dir=constant_t_plot_dir)
+            plot_results.plot_budget_terms_day_bin(
+                result_test, plot_dir=constant_t_plot_dir
+            )
             # plot_results.plot_diabatic_terms_day_bin(result_test, plot_dir=constant_t_plot_dir)
-            plot_results.plot_constant_T_results(result, result_test, plot_dir=constant_t_plot_dir)
+            plot_results.plot_constant_T_results(
+                result, result_test, plot_dir=constant_t_plot_dir
+            )
 
 
 if __name__ == "__main__":

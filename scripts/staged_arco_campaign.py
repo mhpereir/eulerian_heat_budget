@@ -1,22 +1,25 @@
+#!/usr/bin/env python3
 """Initialize a staged campaign or finalize one completed yearly shard."""
 
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
 PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from src_arco.campaign import (  # noqa: E402
+from src import specs
+from src_arco import contracts
+from src_arco.campaign import (
     Campaign,
     CampaignConfigError,
     initialize_campaign,
 )
-from src_arco.consolidation import finalize_year_shard  # noqa: E402
-from src_arco.shard_artifacts import ShardValidationError  # noqa: E402
+from src_arco.consolidation import finalize_year_shard
+from src_arco.shard_artifacts import ShardValidationError
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -58,6 +61,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     init.add_argument("--attempt-timeout-seconds", required=True, type=float)
     init.add_argument(
+        "--cube-mode", choices=("flux-cube", "full-cube"), default="flux-cube"
+    )
+    init.add_argument(
+        "--pressure-coverage",
+        choices=("native-all", "integration"),
+        default="native-all",
+    )
+    init.add_argument(
         "--include-benchmark-variables",
         action=argparse.BooleanOptionalAction,
         required=True,
@@ -96,7 +107,7 @@ def _campaign_from_args(args: argparse.Namespace) -> Campaign:
         domain["zg_bottom_pa"] = args.zg_bottom_pa
     return Campaign.from_mapping(
         {
-            "schema_version": 1,
+            "schema_version": 2,
             "campaign_id": args.campaign_id,
             "years": {"start": args.start_year, "end": args.end_year},
             "season": {
@@ -108,6 +119,9 @@ def _campaign_from_args(args: argparse.Namespace) -> Campaign:
                 "time_chunk": args.time_chunk,
                 "attempt_timeout_seconds": args.attempt_timeout_seconds,
                 "include_benchmark_variables": args.include_benchmark_variables,
+                "data_contract": contracts.staging_identity(
+                    specs.StagingSpec(args.cube_mode, args.pressure_coverage)
+                ),
             },
         }
     )

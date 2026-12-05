@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
+
 import dask.array as da
 import numpy as np
 import xarray as xr
 
 from src import specs
-from . import variables
+
+from . import contracts, variables
 
 
 def cell_edges_from_centers(coord: xr.DataArray, name: str) -> np.ndarray:
@@ -38,7 +41,10 @@ def with_pressure_bounds_from_levels(ds: xr.Dataset) -> xr.Dataset:
         {
             "p_start": ("level", edges[:-1].astype(np.float64)),
             "p_end": ("level", edges[1:].astype(np.float64)),
-            "p_mid": ("level", np.asarray(level.values, dtype=float).astype(np.float64)),
+            "p_mid": (
+                "level",
+                np.asarray(level.values, dtype=float).astype(np.float64),
+            ),
         }
     )
 
@@ -62,7 +68,9 @@ def select_staging_vertical_extent(
     p_top = float(request.zg_top_pressure)
     if request.zg_bottom == "pressure_level":
         if request.zg_bottom_pressure is None:
-            raise ValueError("zg_bottom_pressure must be set when zg_bottom='pressure_level'.")
+            raise ValueError(
+                "zg_bottom_pressure must be set when zg_bottom='pressure_level'."
+            )
         p_bottom = float(request.zg_bottom_pressure)
     else:
         p_bottom = float(ds["p_start"].max().values)
@@ -78,6 +86,89 @@ def select_staging_vertical_extent(
         )
 
     return ds.isel(level=indices)
+
+
+def vertical_coverage_indices(
+    ds: xr.Dataset, request: specs.DomainRequest, *, halo_levels: int
+) -> tuple[np.ndarray, np.ndarray, dict]:
+    """Locate a fixed core and native neighbors without padding a padded slice."""
+    if type(halo_levels) is not int or halo_levels not in (0, 1):
+        raise ValueError("vertical halo_levels must be 0 or 1.")
+    native = contracts.NATIVE_PRESSURE_LEVELS_PA
+    edges = cell_edges_from_centers(xr.DataArray(native, dims="level"), "level")
+    levels = np.asarray(ds.level.values, dtype=float)
+    if (
+        levels.ndim != 1
+        or not levels.size
+        or not np.all(np.diff(levels) < 0)
+        or not np.isin(levels, native).all()
+    ):
+        raise ValueError("Pressure support requires ordered native ERA5 levels in Pa.")
+    top = float(request.zg_top_pressure)
+    bottom = (
+        float(request.zg_bottom_pressure)
+        if request.zg_bottom == "pressure_level"
+        and request.zg_bottom_pressure is not None
+        else float(edges[0])
+    )
+    if (
+        request.zg_bottom not in ("surface_pressure", "pressure_level")
+        or (
+            request.zg_bottom == "pressure_level" and request.zg_bottom_pressure is None
+        )
+        or not 100.0 <= top <= 100000.0
+        or (request.zg_bottom == "pressure_level" and not top < bottom <= 100000.0)
+    ):
+        raise ValueError("Requested pressure interval must lie within 1-1000 hPa.")
+    core_native = np.flatnonzero((edges[:-1] >= top) & (edges[1:] <= bottom))
+    start = max(0, int(core_native[0]) - halo_levels)
+    stop = min(native.size, int(core_native[-1]) + 1 + halo_levels)
+    acquired = native[start:stop]
+    missing = acquired[~np.isin(acquired, levels)]
+    if missing.size:
+        raise ValueError(
+            f"Missing required pressure support levels (Pa): {missing.tolist()}"
+        )
+    lookup = {float(value): index for index, value in enumerate(levels)}
+    core_indices = np.array([lookup[value] for value in native[core_native]], dtype=int)
+    support_indices = np.array([lookup[value] for value in acquired], dtype=int)
+    coverage = {
+        "core_levels_pa": native[core_native].tolist(),
+        "acquired_levels_pa": acquired.tolist(),
+        "core_indices": (core_native - start).tolist(),
+        "requested_halo_levels": halo_levels,
+        "extra_levels_larger_pressure": int(core_native[0]) - start,
+        "extra_levels_smaller_pressure": stop - int(core_native[-1]) - 1,
+        "clipped_at_1000_hpa": bool(halo_levels and core_native[0] == 0),
+        "clipped_at_1_hpa": bool(halo_levels and core_native[-1] == native.size - 1),
+    }
+    return core_indices, support_indices, coverage
+
+
+def select_staging_extent(
+    ds: xr.Dataset, request: specs.DomainRequest, staging_spec: specs.StagingSpec
+) -> xr.Dataset:
+    """Preserve raw pressure support separately from the integration core."""
+    if not np.array_equal(ds.level.values, contracts.NATIVE_PRESSURE_LEVELS_PA):
+        raise ValueError(
+            "Acquisition requires the complete 37-level ERA5 source coordinate."
+        )
+    ds = with_pressure_bounds_from_levels(ds)
+    ds = select_staging_horizontal_extent(ds, request.bbox)
+    if staging_spec.pressure_coverage == "integration":
+        _, indices, coverage = vertical_coverage_indices(ds, request, halo_levels=1)
+        ds = ds.isel(level=indices)
+    else:
+        core, _, coverage = vertical_coverage_indices(ds, request, halo_levels=0)
+        coverage.update(
+            acquired_levels_pa=np.asarray(ds.level.values, dtype=float).tolist(),
+            core_indices=core.tolist(),
+            extra_levels_larger_pressure=int(core[0]),
+            extra_levels_smaller_pressure=ds.sizes["level"] - int(core[-1]) - 1,
+        )
+    ds = ds.copy()
+    ds.attrs["ehb_vertical_coverage"] = json.dumps(coverage, sort_keys=True)
+    return ds
 
 
 def select_wall_only_tile(
@@ -112,6 +203,10 @@ def select_wall_only_tile(
         if coord_name in ds.coords:
             tile = tile.assign_coords({coord_name: ds[coord_name]})
 
+    for name in variables.SURFACE_VAR_NAMES:
+        if name in ds:
+            tile[name] = ds[name]
+
     if include_benchmark_variables:
         tile = _add_wall_only_benchmark_variables(
             tile,
@@ -132,14 +227,18 @@ def select_wall_only_tile(
     return tile
 
 
-def reconstruct_budget_dataset(tile: xr.Dataset, request: specs.DomainRequest) -> xr.Dataset:
+def reconstruct_sparse_cube_dataset(
+    tile: xr.Dataset, request: specs.DomainRequest
+) -> xr.Dataset:
     """Expand wall-only velocity arrays into the canonical budget schema."""
     indexers = wall_stencil_indices(tile, request)
     required_u_lon = tile["lon"].isel(lon=indexers["u_lon"])
     required_v_lat = tile["lat"].isel(lat=indexers["v_lat"])
 
     if "u_wall" not in tile or "v_wall" not in tile:
-        raise ValueError("Staged cache tile is missing required u_wall/v_wall variables.")
+        raise ValueError(
+            "Staged cache tile is missing required u_wall/v_wall variables."
+        )
 
     u_wall = _select_u_wall(tile, indexers, required_u_lon)
     v_wall = _select_v_wall(tile, indexers, required_v_lat)
@@ -160,15 +259,44 @@ def reconstruct_budget_dataset(tile: xr.Dataset, request: specs.DomainRequest) -
     for coord_name in ("p_start", "p_end", "p_mid"):
         if coord_name in tile.coords:
             out = out.assign_coords({coord_name: tile[coord_name]})
+    for name in variables.SURFACE_VAR_NAMES:
+        if name in tile:
+            out[name] = tile[name]
     return out
 
 
-def reconstruct_benchmark_dataset(tile: xr.Dataset, request: specs.DomainRequest) -> xr.Dataset:
-    missing = [
-        name
-        for name in variables.BENCHMARK_VAR_NAMES
-        if name not in tile
-    ]
+def select_full_cube_tile(
+    ds: xr.Dataset,
+    request: specs.DomainRequest,
+    *,
+    include_benchmark_variables: bool = False,
+) -> xr.Dataset:
+    tile = ds[list(variables.stored_variable_names("full-cube"))].copy()
+    if include_benchmark_variables:
+        indexers = wall_stencil_indices(ds, request)
+        tile = _add_wall_only_benchmark_variables(
+            tile,
+            ds,
+            indexers["domain_lat"],
+            indexers["domain_lon"],
+            indexers["u_lon"],
+            indexers["v_lat"],
+        )
+    return tile
+
+
+def reconstruct_full_cube_dataset(
+    tile: xr.Dataset, request: specs.DomainRequest
+) -> xr.Dataset:
+    """Return complete winds in the same canonical schema as sparse cubes."""
+    del request  # Spatial/support selection belongs to the cache loader.
+    return tile[list(variables.stored_variable_names("full-cube"))].copy()
+
+
+def reconstruct_benchmark_dataset(
+    tile: xr.Dataset, request: specs.DomainRequest
+) -> xr.Dataset:
+    missing = [name for name in variables.BENCHMARK_VAR_NAMES if name not in tile]
     if missing:
         raise ValueError(
             "Staged ARCO cache does not contain benchmark variables required by "
@@ -261,9 +389,7 @@ def _expand_sparse_wall(
             positions=dim_positions,
             target_size=template.sizes[dim],
             target_chunks=(
-                template.chunksizes[dim]
-                if template.chunks is not None
-                else None
+                template.chunksizes[dim] if template.chunks is not None else None
             ),
         )
 
@@ -389,7 +515,9 @@ def _select_u_wall(
     elif "lat" in wall.dims:
         wall = wall.sel(lat=required_u_lat.values)
     else:
-        raise ValueError("u_wall must contain either a compact u_lat dimension or canonical lat dimension.")
+        raise ValueError(
+            "u_wall must contain either a compact u_lat dimension or canonical lat dimension."
+        )
     return wall.rename({"u_lon": "lon"})
 
 
@@ -405,7 +533,9 @@ def _select_v_wall(
     elif "lon" in wall.dims:
         wall = wall.sel(lon=required_v_lon.values)
     else:
-        raise ValueError("v_wall must contain either a compact v_lon dimension or canonical lon dimension.")
+        raise ValueError(
+            "v_wall must contain either a compact v_lon dimension or canonical lon dimension."
+        )
     return wall.rename({"v_lat": "lat"})
 
 
@@ -422,14 +552,18 @@ def _select_x_benchmark_wall(
     elif "lon" in wall.dims:
         wall = wall.sel(lon=required_u_lon.values)
     else:
-        raise ValueError(f"{name} must contain either a compact u_lon dimension or canonical lon dimension.")
+        raise ValueError(
+            f"{name} must contain either a compact u_lon dimension or canonical lon dimension."
+        )
 
     if "u_lat" in wall.dims:
         wall = wall.sel(u_lat=required_u_lat.values).rename({"u_lat": "lat"})
     elif "lat" in wall.dims:
         wall = wall.sel(lat=required_u_lat.values)
     else:
-        raise ValueError(f"{name} must contain either a compact u_lat dimension or canonical lat dimension.")
+        raise ValueError(
+            f"{name} must contain either a compact u_lat dimension or canonical lat dimension."
+        )
     return wall
 
 
@@ -446,18 +580,24 @@ def _select_y_benchmark_wall(
     elif "lat" in wall.dims:
         wall = wall.sel(lat=required_v_lat.values)
     else:
-        raise ValueError(f"{name} must contain either a compact v_lat dimension or canonical lat dimension.")
+        raise ValueError(
+            f"{name} must contain either a compact v_lat dimension or canonical lat dimension."
+        )
 
     if "v_lon" in wall.dims:
         wall = wall.sel(v_lon=required_v_lon.values).rename({"v_lon": "lon"})
     elif "lon" in wall.dims:
         wall = wall.sel(lon=required_v_lon.values)
     else:
-        raise ValueError(f"{name} must contain either a compact v_lon dimension or canonical lon dimension.")
+        raise ValueError(
+            f"{name} must contain either a compact v_lon dimension or canonical lon dimension."
+        )
     return wall
 
 
-def wall_stencil_indices(ds: xr.Dataset, request: specs.DomainRequest) -> dict[str, np.ndarray]:
+def wall_stencil_indices(
+    ds: xr.Dataset, request: specs.DomainRequest
+) -> dict[str, np.ndarray]:
     lat0, lat1, lon0, lon1 = map(float, request.bbox)
     margin = int(request.margin_n)
     if margin < 1:
@@ -482,7 +622,9 @@ def wall_stencil_indices(ds: xr.Dataset, request: specs.DomainRequest) -> dict[s
     domain_lon_start = lon_start + margin
     domain_lon_stop = lon_stop - margin
     if domain_lat_stop <= domain_lat_start or domain_lon_stop <= domain_lon_start:
-        raise ValueError("Staged domain is too small after applying the requested margin.")
+        raise ValueError(
+            "Staged domain is too small after applying the requested margin."
+        )
 
     u_lon = np.array(
         [halo_lon_start, halo_lon_start + 1, halo_lon_stop - 2, halo_lon_stop - 1],
@@ -510,7 +652,9 @@ def _add_wall_only_benchmark_variables(
 ) -> xr.Dataset:
     for name in ("Fx_heat", "Fx_mass"):
         if name not in ds:
-            raise ValueError(f"Benchmark variable {name!r} is missing from staged source dataset.")
+            raise ValueError(
+                f"Benchmark variable {name!r} is missing from staged source dataset."
+            )
         tile[name] = (
             ds[name]
             .isel(lat=domain_lat_indices, lon=u_lon_indices)
@@ -519,7 +663,9 @@ def _add_wall_only_benchmark_variables(
 
     for name in ("Fy_heat", "Fy_mass"):
         if name not in ds:
-            raise ValueError(f"Benchmark variable {name!r} is missing from staged source dataset.")
+            raise ValueError(
+                f"Benchmark variable {name!r} is missing from staged source dataset."
+            )
         tile[name] = (
             ds[name]
             .isel(lat=v_lat_indices, lon=domain_lon_indices)
@@ -528,7 +674,9 @@ def _add_wall_only_benchmark_variables(
 
     for name in variables.COLUMN_BENCHMARK_VAR_NAMES:
         if name not in ds:
-            raise ValueError(f"Benchmark variable {name!r} is missing from staged source dataset.")
+            raise ValueError(
+                f"Benchmark variable {name!r} is missing from staged source dataset."
+            )
         tile[name] = ds[name]
 
     return tile
@@ -546,7 +694,9 @@ def _coord_interval_overlap_indices(
     keep = (ends >= lower) & (starts <= upper)
     indices = np.flatnonzero(keep)
     if indices.size == 0:
-        raise ValueError(f"No {name} cells overlap requested interval [{lower}, {upper}].")
+        raise ValueError(
+            f"No {name} cells overlap requested interval [{lower}, {upper}]."
+        )
     return indices
 
 
@@ -558,5 +708,7 @@ def _center_index_span(
 ) -> tuple[int, int]:
     mask = (values >= lower) & (values <= upper)
     if not np.any(mask):
-        raise ValueError(f"No {name} centers fall inside requested interval [{lower}, {upper}].")
+        raise ValueError(
+            f"No {name} centers fall inside requested interval [{lower}, {upper}]."
+        )
     return int(np.flatnonzero(mask)[0]), int(np.flatnonzero(mask)[-1]) + 1

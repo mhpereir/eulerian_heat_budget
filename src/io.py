@@ -1,4 +1,4 @@
-'''
+"""
 Docstring for eulerian_heat_budget.src.io
 
 Responsibilities:
@@ -11,81 +11,101 @@ Responsibilities:
 
 Contract requirement: `io.py` is where any renaming between external conventions (ERA5 variable names) and internal names must happen (e.g., surface pressure → `sp`).
 
-'''
+"""
+
+import time
 
 import xarray as xr
-import numpy as np
-import time
 from zarr.storage import FsspecStore
 
-from collections.abc import Mapping
-
-from . import config, specs
 from src_arco import cache as arco_cache
 from src_arco import variables as arco_variables
 
+from . import config, specs, validate
 
 
 def load_dataset(
     source_cfg: specs.DataSourceConfig,
     SurfaceSpecs: specs.SurfaceBehaviour,
     request: specs.DomainRequest | None = None,
+    *,
+    requirements: specs.InputRequirements | None = None,
 ) -> xr.Dataset:
+    requirements = requirements or specs.InputRequirements(
+        surface_fields=SurfaceSpecs.use_surface_variables
+    )
+    if requirements.surface_fields != SurfaceSpecs.use_surface_variables:
+        raise ValueError("Input surface requirements must agree with SurfaceBehaviour.")
     if source_cfg.kind == "local_era5":
         ds = _load_local_era5(source_cfg, SurfaceSpecs)
     elif source_cfg.kind == "arco_era5":
         ds = _load_arco_era5(source_cfg, SurfaceSpecs)
     elif source_cfg.kind == "staged_arco_cache":
-        arco_variables.require_no_surface_variables(SurfaceSpecs)
         if request is None:
             raise ValueError("staged_arco_cache data source requires a DomainRequest.")
-        ds = _load_staged_arco_cache(source_cfg, request)
+        ds = _load_staged_arco_cache(source_cfg, request, requirements=requirements)
     else:
         raise ValueError(f"Unsupported data source: {source_cfg.kind}")
-    ds = standardize_era5_dataset(ds, source_cfg)
-    return ds
+    closer = ds.close
+    try:
+        ds = standardize_era5_dataset(ds, source_cfg)
+        if source_cfg.kind == "staged_arco_cache":
+            validate.validate_input_requirements(ds, request, requirements)
+        ds.set_close(closer)
+        return ds
+    except BaseException:
+        closer()
+        raise
 
 
-def _load_local_era5(cfg: specs.DataSourceConfig, SurfaceSpecs: specs.SurfaceBehaviour) -> xr.Dataset:
+def _load_local_era5(
+    cfg: specs.DataSourceConfig, SurfaceSpecs: specs.SurfaceBehaviour
+) -> xr.Dataset:
 
     # Example usage
     ds_T = load_era5_T(f"{cfg.path_data}/T.nc")
-    ds_u = load_era5_u(f"{cfg.path_data}/ux.nc", 'u')
-    ds_v = load_era5_u(f"{cfg.path_data}/uy.nc", 'v')
+    ds_u = load_era5_u(f"{cfg.path_data}/ux.nc", "u")
+    ds_v = load_era5_u(f"{cfg.path_data}/uy.nc", "v")
     ds_omega = load_era5_omega(f"{cfg.path_data}/uz.nc")
-    ds_sp = load_era5_sp(f"{cfg.path_data}/sfp.nc") #surface pressure in Pa
-    
+    ds_sp = load_era5_sp(f"{cfg.path_data}/sfp.nc")  # surface pressure in Pa
+
     ds_sT = None
     ds_su = None
     ds_sv = None
     if SurfaceSpecs.use_surface_variables:
         ds_sT = load_era5_surface_T(f"{cfg.path_data}/surface_temperature.nc")
-        ds_su = load_era5_surface_u(f"{cfg.path_data}/surface_ux.nc", 'u10')
-        ds_sv = load_era5_surface_u(f"{cfg.path_data}/surface_uy.nc", 'v10')
-    
+        ds_su = load_era5_surface_u(f"{cfg.path_data}/surface_ux.nc", "u10")
+        ds_sv = load_era5_surface_u(f"{cfg.path_data}/surface_uy.nc", "v10")
+
     # Merge datasets on common coordinates and variables
     if SurfaceSpecs.use_surface_variables:
-        ds_merged = load_era5_merge_dataset(ds_T=ds_T, ds_u=ds_u, 
-                                            ds_v=ds_v, ds_w=ds_omega,
-                                            ds_sp=ds_sp, cfg=cfg,
-                                            ds_sT=ds_sT, ds_su=ds_su, ds_sv=ds_sv)
+        ds_merged = load_era5_merge_dataset(
+            ds_T=ds_T,
+            ds_u=ds_u,
+            ds_v=ds_v,
+            ds_w=ds_omega,
+            ds_sp=ds_sp,
+            cfg=cfg,
+            ds_sT=ds_sT,
+            ds_su=ds_su,
+            ds_sv=ds_sv,
+        )
     else:
-        ds_merged = load_era5_merge_dataset(ds_T=ds_T, ds_u=ds_u, 
-                                            ds_v=ds_v, ds_w=ds_omega, 
-                                            ds_sp=ds_sp, cfg=cfg)
+        ds_merged = load_era5_merge_dataset(
+            ds_T=ds_T, ds_u=ds_u, ds_v=ds_v, ds_w=ds_omega, ds_sp=ds_sp, cfg=cfg
+        )
 
     return ds_merged
 
-def _load_arco_era5(cfg: specs.DataSourceConfig, SurfaceSpecs: specs.SurfaceBehaviour) -> xr.Dataset:
+
+def _load_arco_era5(
+    cfg: specs.DataSourceConfig, SurfaceSpecs: specs.SurfaceBehaviour
+) -> xr.Dataset:
     ds = _open_arco_zarr_with_retry(cfg)
 
     var_map = dict(arco_variables.ARCO_CORE_VAR_MAP)
     if SurfaceSpecs.use_surface_variables:
-        var_map.update({
-            "2m_temperature": "T2m",
-            "10m_u_component_of_wind": "u10",
-            "10m_v_component_of_wind": "v10",
-        })
+        var_map.update(arco_variables.ARCO_SURFACE_VAR_MAP)
 
     ds = ds[list(var_map.keys())]
 
@@ -100,6 +120,8 @@ def _load_arco_era5(cfg: specs.DataSourceConfig, SurfaceSpecs: specs.SurfaceBeha
 def _load_staged_arco_cache(
     cfg: specs.DataSourceConfig,
     request: specs.DomainRequest,
+    *,
+    requirements: specs.InputRequirements = specs.DEFAULT_INPUT_REQUIREMENTS,
 ) -> xr.Dataset:
     if cfg.staged_cache_root is None:
         raise ValueError("staged_arco_cache data source requires staged_cache_root.")
@@ -108,6 +130,7 @@ def _load_staged_arco_cache(
         cfg,
         request,
         include_benchmark_variables=False,
+        requirements=requirements,
     )
 
 
@@ -168,7 +191,8 @@ def standardize_era5_dataset(
     # 2) Drop auxiliary coords/vars that are not part of the project schema
     # ------------------------------------------------------------------
     drop_names = [
-        name for name in ["number", "expver", "step", "surface"]
+        name
+        for name in ["number", "expver", "step", "surface"]
         if name in ds.coords or name in ds.variables
     ]
     if drop_names:
@@ -180,11 +204,15 @@ def standardize_era5_dataset(
     required_coords = ["time", "lat", "lon"]
     missing_coords = [c for c in required_coords if c not in ds.coords]
     if missing_coords:
-        raise ValueError(f"Dataset missing required coordinates after standardization: {missing_coords}")
+        raise ValueError(
+            f"Dataset missing required coordinates after standardization: {missing_coords}"
+        )
 
     # level is required for 4D fields used by this project
     if "level" not in ds.coords:
-        raise ValueError("Dataset missing required 'level' coordinate after standardization.")
+        raise ValueError(
+            "Dataset missing required 'level' coordinate after standardization."
+        )
 
     # ------------------------------------------------------------------
     # 4) Normalize coordinate attrs (avoid harmless merge/metadata conflicts)
@@ -262,7 +290,9 @@ def standardize_era5_dataset(
     required_vars = ["T", "u", "v", "w", "sp"]
     missing_vars = [v for v in required_vars if v not in ds.data_vars]
     if missing_vars:
-        raise ValueError(f"Dataset missing required variables after standardization: {missing_vars}")
+        raise ValueError(
+            f"Dataset missing required variables after standardization: {missing_vars}"
+        )
 
     if ds["T"].attrs.get("units") in {"C", "celsius", "Celsius"}:
         ds["T"] = ds["T"] + 273.15
@@ -273,12 +303,11 @@ def standardize_era5_dataset(
     if "T2m" in ds:
         ds["T2m"].attrs["units"] = "K"
 
-
     # ------------------------------------------------------------------
     # 9) Ensure longitude values are in [-180, 180] range for consistency
     # ------------------------------------------------------------------
-    if ds['lon'].max() > 180:
-        ds['lon'] = (ds['lon'] + 180) % 360 - 180
+    if ds["lon"].max() > 180:
+        ds["lon"] = (ds["lon"] + 180) % 360 - 180
         ds = ds.sortby("lon")
 
     # ------------------------------------------------------------------
@@ -300,56 +329,61 @@ def standardize_era5_dataset(
     return ds
 
 
-
-
 def load_era5_T(filepath: str) -> xr.Dataset:
     ds = xr.open_dataset(filepath)
-    #check units are in Kelvin
-    if 'units' in ds['t'].attrs:
-        if ds['t'].attrs['units'] in ['K', 'kelvin', 'Kelvin']:
+    # check units are in Kelvin
+    if "units" in ds["t"].attrs:
+        if ds["t"].attrs["units"] in ["K", "kelvin", "Kelvin"]:
             pass  # already in Kelvin
-        elif ds['t'].attrs['units'] in ['C', 'celsius', 'Celsius']:
-            ds['t'] = ds['t'] + 273.15  # convert to Kelvin
-            ds['t'].attrs['units'] = 'K'
+        elif ds["t"].attrs["units"] in ["C", "celsius", "Celsius"]:
+            ds["t"] = ds["t"] + 273.15  # convert to Kelvin
+            ds["t"].attrs["units"] = "K"
         else:
             raise ValueError(f"Unexpected temperature units: {ds['t'].attrs['units']}")
     else:
         raise ValueError("Temperature variable 't' must have 'units' attribute.")
 
-    return _standardize_surface_era5(ds, {'t': 'T'}) #[K]
+    return _standardize_surface_era5(ds, {"t": "T"})  # [K]
+
 
 def load_era5_u(filepath: str, varname: str) -> xr.Dataset:
     ds = xr.open_dataset(filepath)
-    return _standardize_surface_era5(ds, {varname: varname}) #[m/s]
+    return _standardize_surface_era5(ds, {varname: varname})  # [m/s]
+
 
 def load_era5_omega(filepath: str) -> xr.Dataset:
     ds = xr.open_dataset(filepath)
-    return _standardize_surface_era5(ds, {'w': 'w'}) #[Pa/s]
+    return _standardize_surface_era5(ds, {"w": "w"})  # [Pa/s]
+
 
 def load_era5_sp(filepath: str) -> xr.Dataset:
     ds = xr.open_dataset(filepath)
-    return _standardize_surface_era5(ds, {'sp': 'sp'}) #[Pa]
+    return _standardize_surface_era5(ds, {"sp": "sp"})  # [Pa]
 
-def load_era5_surface_u(filepath: str, varname: str) -> xr.Dataset: # u10, v10
+
+def load_era5_surface_u(filepath: str, varname: str) -> xr.Dataset:  # u10, v10
     ds = xr.open_dataset(filepath)
-    return _standardize_surface_era5(ds, {varname: varname}) #[m/s] 
+    return _standardize_surface_era5(ds, {varname: varname})  # [m/s]
 
-def load_era5_surface_T(filepath: str) -> xr.Dataset: #t2m
+
+def load_era5_surface_T(filepath: str) -> xr.Dataset:  # t2m
     ds = xr.open_dataset(filepath)
 
-    #check units are in Kelvin
-    if 'units' in ds['t2m'].attrs:
-        if ds['t2m'].attrs['units'] in ['K', 'kelvin', 'Kelvin']:
+    # check units are in Kelvin
+    if "units" in ds["t2m"].attrs:
+        if ds["t2m"].attrs["units"] in ["K", "kelvin", "Kelvin"]:
             pass  # already in Kelvin
-        elif ds['t2m'].attrs['units'] in ['C', 'celsius', 'Celsius']:
-            ds['t2m'] = ds['t2m'] + 273.15  # convert to Kelvin
-            ds['t2m'].attrs['units'] = 'K'
+        elif ds["t2m"].attrs["units"] in ["C", "celsius", "Celsius"]:
+            ds["t2m"] = ds["t2m"] + 273.15  # convert to Kelvin
+            ds["t2m"].attrs["units"] = "K"
         else:
-            raise ValueError(f"Unexpected temperature units: {ds['t2m'].attrs['units']}")
+            raise ValueError(
+                f"Unexpected temperature units: {ds['t2m'].attrs['units']}"
+            )
     else:
         raise ValueError("Temperature variable 't2m' must have 'units' attribute.")
 
-    return _standardize_surface_era5(ds, {'t2m': 'T2m'}) #[K]
+    return _standardize_surface_era5(ds, {"t2m": "T2m"})  # [K]
 
 
 def _standardize_surface_era5(ds: xr.Dataset, var_map: dict[str, str]) -> xr.Dataset:
@@ -367,7 +401,11 @@ def _standardize_surface_era5(ds: xr.Dataset, var_map: dict[str, str]) -> xr.Dat
     ds = ds.rename(rename_map)
 
     # drop extra scalar/aux coords that often come from cfgrib
-    drop_names = [name for name in ["number", "expver"] if name in ds.coords or name in ds.variables]
+    drop_names = [
+        name
+        for name in ["number", "expver"]
+        if name in ds.coords or name in ds.variables
+    ]
     if drop_names:
         ds = ds.drop_vars(drop_names, errors="ignore")
 
@@ -375,7 +413,9 @@ def _standardize_surface_era5(ds: xr.Dataset, var_map: dict[str, str]) -> xr.Dat
     for c, std_name in [("lat", "latitude"), ("lon", "longitude")]:
         if c in ds.coords:
             ds[c].attrs = {
-                "units": ds[c].attrs.get("units", "degrees_north" if c == "lat" else "degrees_east"),
+                "units": ds[c].attrs.get(
+                    "units", "degrees_north" if c == "lat" else "degrees_east"
+                ),
                 "long_name": std_name,
             }
 
@@ -385,6 +425,7 @@ def _standardize_surface_era5(ds: xr.Dataset, var_map: dict[str, str]) -> xr.Dat
         }
 
     return ds
+
 
 def load_era5_merge_dataset(
     ds_T: xr.Dataset,
@@ -430,7 +471,8 @@ def load_arco_benchmark_fluxes(
         ds = ds.rename(rename_map)
 
     drop_names = [
-        name for name in ["number", "expver", "step", "surface"]
+        name
+        for name in ["number", "expver", "step", "surface"]
         if name in ds.coords or name in ds.variables
     ]
     if drop_names:
@@ -482,7 +524,7 @@ def _open_arco_zarr_with_retry(
         except Exception as exc:
             try:
                 _close_arco_zarr_store(store)
-            except Exception as close_exc:
+            except Exception as close_exc:  # noqa: BLE001 - Preserve the original open error.
                 exc.add_note(f"ARCO store cleanup also failed: {close_exc}")
             if not _is_transient_arco_open_error(exc) or attempt == max_attempts:
                 raise
@@ -516,11 +558,10 @@ def _close_arco_zarr_store(store: FsspecStore) -> None:
                     session,
                     getattr(filesystem, "asynchronous", False),
                 )
-            return
-
-        close = getattr(filesystem, "close", None)
-        if callable(close):
-            close()
+        else:
+            close = getattr(filesystem, "close", None)
+            if callable(close):
+                close()
 
 
 def _is_transient_arco_open_error(exc: BaseException) -> bool:
@@ -539,7 +580,8 @@ def _is_transient_arco_open_error(exc: BaseException) -> bool:
             or "connection reset by peer" in message
             or "service unavailable" in message
             or "timed out" in message
-            or class_name in {
+            or class_name
+            in {
                 "ClientConnectorDNSError",
                 "ClientConnectorError",
                 "ServerDisconnectedError",
@@ -553,7 +595,7 @@ def _is_transient_arco_open_error(exc: BaseException) -> bool:
     return False
 
 
-'''
+"""
 def load_era5_merge_dataset(
     ds_T: xr.Dataset,
     ds_u: xr.Dataset,
@@ -602,4 +644,4 @@ def load_era5_merge_dataset(
     merged = merged.sel(time=slice(cfg.time_start, cfg.time_end))
 
     return merged
-'''
+"""

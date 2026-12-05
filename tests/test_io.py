@@ -113,13 +113,17 @@ def test_open_arco_zarr_retries_transient_errors(monkeypatch):
         [(stores[1].fs.loop, True)],
         [],
     ]
-    assert store_calls == [
-        (
-            "gs://example-dataset.zarr",
-            {"token": "anon", "skip_instance_cache": True},
-            True,
-        )
-    ] * 3
+    assert (
+        store_calls
+        == [
+            (
+                "gs://example-dataset.zarr",
+                {"token": "anon", "skip_instance_cache": True},
+                True,
+            )
+        ]
+        * 3
+    )
 
     out.close()
 
@@ -304,36 +308,15 @@ def test_load_dataset_staged_cache_uses_local_cache(monkeypatch):
         time_start="1940-06-01T00:00:00",
         time_end="1940-06-01T02:00:00",
     )
-    dataset = xr.Dataset(
-        {
-            "T": xr.DataArray(
-                [[[[300.0, 301.0], [302.0, 303.0]]]],
-                dims=("time", "level", "lat", "lon"),
-                attrs={"units": "K"},
-            ),
-            "u": xr.DataArray(
-                [[[[1.0, 1.0], [1.0, 1.0]]]],
-                dims=("time", "level", "lat", "lon"),
-            ),
-            "v": xr.DataArray(
-                [[[[2.0, 2.0], [2.0, 2.0]]]],
-                dims=("time", "level", "lat", "lon"),
-            ),
-            "w": xr.DataArray(
-                [[[[0.0, 0.0], [0.0, 0.0]]]],
-                dims=("time", "level", "lat", "lon"),
-            ),
-            "sp": xr.DataArray(
-                [[[100000.0, 100000.0], [100000.0, 100000.0]]],
-                dims=("time", "lat", "lon"),
-            ),
-        },
-        coords={
-            "time": ["1940-06-01T00:00:00"],
-            "level": [100000.0],
-            "lat": [40.0, 41.0],
-            "lon": [-130.0, -129.0],
-        },
+    from test_arco_cache import _canonical_dataset
+
+    dataset = (
+        _canonical_dataset()
+        .isel(time=slice(0, 3))
+        .assign_coords(
+            lat=[40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0],
+            lon=[-130.0, -129.0, -128.0, -127.0, -126.0, -125.0, -124.0],
+        )
     )
     cache_calls = []
 
@@ -345,7 +328,9 @@ def test_load_dataset_staged_cache_uses_local_cache(monkeypatch):
     monkeypatch.setattr(
         io,
         "_open_arco_zarr_with_retry",
-        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("ARCO should not be opened")),
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("ARCO should not be opened")
+        ),
     )
 
     out = io.load_dataset(cfg, _surface_specs(), _request())

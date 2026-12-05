@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
+import json
 import sys
+from pathlib import Path
 
 PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from src import config  # noqa: E402
-from src_arco.campaign import Campaign, CampaignConfigError  # noqa: E402
-from src_arco.run_manifest import (  # noqa: E402
+from src import (
+    config,
+    specs,
+)
+from src_arco import contracts
+from src_arco.campaign import Campaign, CampaignConfigError
+from src_arco.run_manifest import (
     StagedRunManifestError,
     build_staged_run_manifest,
     prepare_staged_run_manifest,
@@ -57,6 +62,14 @@ def _add_campaign_arguments(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--attempt-timeout-seconds", required=True, type=float)
     parser.add_argument(
+        "--cube-mode", choices=("flux-cube", "full-cube"), default="flux-cube"
+    )
+    parser.add_argument(
+        "--pressure-coverage",
+        choices=("native-all", "integration"),
+        default="native-all",
+    )
+    parser.add_argument(
         "--include-benchmark-variables",
         action=argparse.BooleanOptionalAction,
         required=True,
@@ -84,7 +97,7 @@ def _campaign_from_args(args: argparse.Namespace) -> Campaign:
         domain["zg_bottom_pa"] = args.zg_bottom_pa
     return Campaign.from_mapping(
         {
-            "schema_version": 1,
+            "schema_version": 2,
             "campaign_id": args.campaign_id,
             "years": {"start": args.start_year, "end": args.end_year},
             "season": {
@@ -96,12 +109,22 @@ def _campaign_from_args(args: argparse.Namespace) -> Campaign:
                 "time_chunk": args.time_chunk,
                 "attempt_timeout_seconds": args.attempt_timeout_seconds,
                 "include_benchmark_variables": args.include_benchmark_variables,
+                "data_contract": contracts.staging_identity(
+                    specs.StagingSpec(args.cube_mode, args.pressure_coverage)
+                ),
             },
         }
     )
 
 
 def _add_production_arguments(prepare: argparse.ArgumentParser) -> None:
+    prepare.add_argument(
+        "--execution-context",
+        choices=("production", "flux-gradients-comparison"),
+        default="production",
+    )
+    prepare.add_argument("--research-paths-json", type=Path)
+    prepare.add_argument("--settings-sha256")
     prepare.add_argument("--manifest-path", required=True, type=Path)
     prepare.add_argument("--run-id", required=True)
     _add_campaign_arguments(prepare)
@@ -145,6 +168,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "record-submission",
         help="Append or complete one OpenPBS submission record.",
     )
+    record.add_argument(
+        "--execution-context",
+        choices=("production", "flux-gradients-comparison"),
+        default="production",
+    )
     record.add_argument("--manifest-path", required=True, type=Path)
     record.add_argument("--retrieval-job-id", required=True)
     record.add_argument("--consolidation-job-id")
@@ -153,6 +181,11 @@ def _build_parser() -> argparse.ArgumentParser:
     verify = subparsers.add_parser(
         "verify-consolidation",
         help="Validate a pending calculation's recorded consolidation dependency.",
+    )
+    verify.add_argument(
+        "--execution-context",
+        choices=("production", "flux-gradients-comparison"),
+        default="production",
     )
     verify.add_argument("--manifest-path", required=True, type=Path)
     verify.add_argument("--staged-cache-root", required=True, type=Path)
@@ -167,7 +200,9 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.action in {
-            "prepare", "verify-consolidation-retry", "record-consolidation-retry",
+            "prepare",
+            "verify-consolidation-retry",
+            "record-consolidation-retry",
         }:
             campaign = _campaign_from_args(args)
             payload = build_staged_run_manifest(
@@ -190,16 +225,31 @@ def main() -> None:
                 retrieval_walltime=args.retrieval_walltime,
                 consolidation_select=args.consolidation_select,
                 consolidation_walltime=args.consolidation_walltime,
+                execution_context=args.execution_context,
+                research_paths=json.loads(args.research_paths_json.read_text())
+                if args.research_paths_json
+                else None,
+                settings_sha256=args.settings_sha256,
             )
             if args.action == "prepare":
-                path = prepare_staged_run_manifest(args.manifest_path, payload)
+                path = prepare_staged_run_manifest(
+                    args.manifest_path,
+                    payload,
+                    execution_context=args.execution_context,
+                )
             elif args.action == "verify-consolidation-retry":
                 path = verify_consolidation_retry(
-                    args.manifest_path, payload, retrieval_job_id=args.retrieval_job_id,
+                    args.manifest_path,
+                    payload,
+                    retrieval_job_id=args.retrieval_job_id,
+                    execution_context=args.execution_context,
                 )
             else:
                 path = record_consolidation_retry(
-                    args.manifest_path, payload, retrieval_job_id=args.retrieval_job_id,
+                    args.manifest_path,
+                    payload,
+                    retrieval_job_id=args.retrieval_job_id,
+                    execution_context=args.execution_context,
                     consolidation_job_id=args.consolidation_job_id,
                     submission_host=args.submission_host,
                 )
@@ -207,6 +257,7 @@ def main() -> None:
             path = verify_consolidation_dependency(
                 args.manifest_path,
                 campaign=_campaign_from_args(args),
+                execution_context=args.execution_context,
                 staged_cache_root=args.staged_cache_root,
                 git_commit=args.git_commit,
                 consolidation_job_id=args.consolidation_job_id,
@@ -214,6 +265,7 @@ def main() -> None:
         else:
             path = record_staged_submission(
                 args.manifest_path,
+                execution_context=args.execution_context,
                 retrieval_job_id=args.retrieval_job_id,
                 consolidation_job_id=args.consolidation_job_id,
                 submission_host=args.submission_host,

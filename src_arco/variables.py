@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
-
 ARCO_CORE_VAR_MAP = {
     "temperature": "T",
     "u_component_of_wind": "u",
@@ -12,6 +9,34 @@ ARCO_CORE_VAR_MAP = {
     "vertical_velocity": "w",
     "surface_pressure": "sp",
 }
+
+ARCO_SURFACE_VAR_MAP = {
+    "2m_temperature": "T2m",
+    "10m_u_component_of_wind": "u10",
+    "10m_v_component_of_wind": "v10",
+}
+SURFACE_VAR_NAMES = tuple(ARCO_SURFACE_VAR_MAP.values())
+
+
+def staging_variable_map(
+    *, include_benchmark_variables: bool = False
+) -> dict[str, str]:
+    """Both acquisition modes always retrieve the three surface diagnostics."""
+    result = {**ARCO_CORE_VAR_MAP, **ARCO_SURFACE_VAR_MAP}
+    if include_benchmark_variables:
+        result.update(ARCO_BENCHMARK_VAR_MAP)
+    return result
+
+
+def stored_variable_names(cube_mode: str) -> tuple[str, ...]:
+    if cube_mode == "flux-cube":
+        winds = ("u_wall", "v_wall")
+    elif cube_mode == "full-cube":
+        winds = ("u", "v")
+    else:
+        raise ValueError(f"Unsupported cube_mode: {cube_mode!r}")
+    return ("T", "w", "sp", *winds, *SURFACE_VAR_NAMES)
+
 
 ARCO_ADVECTIVE_BENCHMARK_VAR_MAP = {
     "vertical_integral_of_eastward_heat_flux": "Fx_heat",
@@ -36,14 +61,3 @@ CORE_VAR_NAMES = tuple(ARCO_CORE_VAR_MAP.values())
 ADVECTIVE_BENCHMARK_VAR_NAMES = tuple(ARCO_ADVECTIVE_BENCHMARK_VAR_MAP.values())
 COLUMN_BENCHMARK_VAR_NAMES = tuple(ARCO_COLUMN_BENCHMARK_VAR_MAP.values())
 BENCHMARK_VAR_NAMES = tuple(ARCO_BENCHMARK_VAR_MAP.values())
-
-SURFACE_VARIABLE_ERROR = (
-    "staged ARCO cache support for surface variables T2m, u10, and v10 is "
-    "not implemented yet. Re-run without --use-surface-variables."
-)
-
-
-def require_no_surface_variables(surface_specs: Any) -> None:
-    """Fail early for staged-cache v1 when optional surface fields are requested."""
-    if bool(getattr(surface_specs, "use_surface_variables", False)):
-        raise NotImplementedError(SURFACE_VARIABLE_ERROR)

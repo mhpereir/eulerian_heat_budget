@@ -22,10 +22,29 @@ if PROJECT_ROOT not in sys.path:
 
 from src import budget, cli, grid
 from src.specs import DataSourceConfig, DomainRequest, SurfaceBehaviour
-from src_arco import cache, selection, variables
-
+from src_arco import cache, contracts, selection, variables
 
 staged_arco_retrieval = importlib.import_module("scripts.staged_arco_retrieval")
+
+
+@pytest.fixture(autouse=True)
+def _forbid_unmocked_arco(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Offline test attempted an unmocked ARCO open.")
+
+    monkeypatch.setattr(
+        staged_arco_retrieval.io, "_open_arco_zarr_with_retry", forbidden
+    )
+    original_attempt = staged_arco_retrieval._run_stage_attempt_in_child
+
+    def offline_attempt(*args, **kwargs):
+        if kwargs.get("worker") is None:
+            raise AssertionError("Offline test attempted the real retrieval child.")
+        return original_attempt(*args, **kwargs)
+
+    monkeypatch.setattr(
+        staged_arco_retrieval, "_run_stage_attempt_in_child", offline_attempt
+    )
 
 
 def _tile_write_metadata() -> cache._TileWriteMetadata:
@@ -43,9 +62,33 @@ def _tile_write_metadata() -> cache._TileWriteMetadata:
     )
 
 
-def _spawn_success_worker(send_conn, cache_root, tmp_path, source_cfg, request, include_benchmark_variables):
-    (Path(tmp_path) / "child.pid").write_text(str(os.getpid()))
-    send_conn.send({"status": "success", "metadata": _tile_write_metadata()})
+def _spawn_success_worker(
+    send_conn,
+    cache_root,
+    tmp_path,
+    source_cfg,
+    request,
+    include_benchmark_variables,
+    staging_spec=None,
+):
+    staging_spec = staging_spec or cache.specs.StagingSpec()
+    tile = cache.build_arco_cache_tile(
+        _canonical_dataset(),
+        request,
+        include_benchmark_variables=include_benchmark_variables,
+        staging_spec=staging_spec,
+    )
+    metadata = cache._write_temporary_tile(
+        cache_root,
+        tmp_path,
+        tile,
+        source_cfg,
+        request,
+        include_benchmark_variables=include_benchmark_variables,
+        staging_spec=staging_spec,
+    )
+    (Path(cache_root) / "success-child.pid").write_text(str(os.getpid()))
+    send_conn.send({"status": "success", "metadata": metadata})
     send_conn.close()
 
 
@@ -56,6 +99,7 @@ def _spawn_lingering_success_worker(
     source_cfg,
     request,
     include_benchmark_variables,
+    staging_spec=None,
 ):
     _spawn_success_worker(
         send_conn,
@@ -68,7 +112,15 @@ def _spawn_lingering_success_worker(
     time.sleep(60)
 
 
-def _spawn_timeout_worker(send_conn, cache_root, tmp_path, source_cfg, request, include_benchmark_variables):
+def _spawn_timeout_worker(
+    send_conn,
+    cache_root,
+    tmp_path,
+    source_cfg,
+    request,
+    include_benchmark_variables,
+    staging_spec=None,
+):
     (Path(cache_root) / "timeout-child.pid").write_text(str(os.getpid()))
     time.sleep(60)
 
@@ -80,6 +132,7 @@ def _spawn_delayed_success_worker(
     source_cfg,
     request,
     include_benchmark_variables,
+    staging_spec=None,
 ):
     time.sleep(0.2)
     _spawn_success_worker(
@@ -99,6 +152,7 @@ def _spawn_unexpected_exit_worker(
     source_cfg,
     request,
     include_benchmark_variables,
+    staging_spec=None,
 ):
     os._exit(7)
 
@@ -168,14 +222,13 @@ def _request_with(
 
 
 def _patch_to_zarr_creates_store(monkeypatch) -> None:
-    def fake_to_zarr(self, path, mode="w", *, consolidated=None):
-        assert consolidated is False
-        Path(path).mkdir(parents=True, exist_ok=True)
-
-    monkeypatch.setattr(xr.Dataset, "to_zarr", fake_to_zarr)
+    # Publication now verifies persisted metadata and checksums, so retain real I/O.
+    pass
 
 
-def _patch_open_zarr_from_registry(monkeypatch, registry: dict[str, xr.Dataset], opened: list[str] | None = None) -> None:
+def _patch_open_zarr_from_registry(
+    monkeypatch, registry: dict[str, xr.Dataset], opened: list[str] | None = None
+) -> None:
     def fake_open_zarr(path, *args, **kwargs):
         assert kwargs["consolidated"] is False
         key = str(path)
@@ -193,14 +246,18 @@ def _write_indexed_tile(
     *,
     include_benchmark_variables: bool = False,
     ds: xr.Dataset | None = None,
+    staging_spec=cache.specs.DEFAULT_STAGING_SPEC,
 ) -> tuple[Path, xr.Dataset]:
     source_ds = _canonical_dataset() if ds is None else ds
     if source_cfg.time_start is not None or source_cfg.time_end is not None:
-        source_ds = source_ds.sel(time=slice(source_cfg.time_start, source_cfg.time_end))
+        source_ds = source_ds.sel(
+            time=slice(source_cfg.time_start, source_cfg.time_end)
+        )
     tile = cache.build_arco_cache_tile(
         source_ds,
         request,
         include_benchmark_variables=include_benchmark_variables,
+        staging_spec=staging_spec,
     )
     tile_path = cache.write_tile(
         tmp_path,
@@ -208,6 +265,7 @@ def _write_indexed_tile(
         source_cfg,
         request,
         include_benchmark_variables=include_benchmark_variables,
+        staging_spec=staging_spec,
     )
     return tile_path, tile
 
@@ -231,7 +289,7 @@ def _canonical_dataset() -> xr.Dataset:
         ],
         dtype="datetime64[ns]",
     )
-    level = np.array([100000.0, 90000.0, 80000.0, 70000.0])
+    level = contracts.NATIVE_PRESSURE_LEVELS_PA.copy()
     lat = np.arange(0.0, 7.0)
     lon = np.arange(10.0, 17.0)
     shape_4d = (time.size, level.size, lat.size, lon.size)
@@ -240,23 +298,42 @@ def _canonical_dataset() -> xr.Dataset:
 
     ds = xr.Dataset(
         {
-            "T": xr.DataArray(280.0 + values, dims=("time", "level", "lat", "lon"), attrs={"units": "K"}),
+            "T": xr.DataArray(
+                280.0 + values,
+                dims=("time", "level", "lat", "lon"),
+                attrs={"units": "K"},
+            ),
             "u": xr.DataArray(1.0 + values, dims=("time", "level", "lat", "lon")),
             "v": xr.DataArray(2.0 + values, dims=("time", "level", "lat", "lon")),
             "w": xr.DataArray(0.01 + values, dims=("time", "level", "lat", "lon")),
-            "sp": xr.DataArray(np.full(shape_3d, 101000.0), dims=("time", "lat", "lon")),
-            "Fx_heat": xr.DataArray(np.full(shape_3d, 10.0), dims=("time", "lat", "lon")),
-            "Fy_heat": xr.DataArray(np.full(shape_3d, 20.0), dims=("time", "lat", "lon")),
-            "Fx_mass": xr.DataArray(np.full(shape_3d, 30.0), dims=("time", "lat", "lon")),
-            "Fy_mass": xr.DataArray(np.full(shape_3d, 40.0), dims=("time", "lat", "lon")),
+            "sp": xr.DataArray(
+                np.full(shape_3d, 101000.0), dims=("time", "lat", "lon")
+            ),
+            "Fx_heat": xr.DataArray(
+                np.full(shape_3d, 10.0), dims=("time", "lat", "lon")
+            ),
+            "Fy_heat": xr.DataArray(
+                np.full(shape_3d, 20.0), dims=("time", "lat", "lon")
+            ),
+            "Fx_mass": xr.DataArray(
+                np.full(shape_3d, 30.0), dims=("time", "lat", "lon")
+            ),
+            "Fy_mass": xr.DataArray(
+                np.full(shape_3d, 40.0), dims=("time", "lat", "lon")
+            ),
             "vithe": xr.DataArray(np.full(shape_3d, 50.0), dims=("time", "lat", "lon")),
             "viec": xr.DataArray(np.full(shape_3d, 60.0), dims=("time", "lat", "lon")),
-            "vithed": xr.DataArray(np.full(shape_3d, 70.0), dims=("time", "lat", "lon")),
+            "vithed": xr.DataArray(
+                np.full(shape_3d, 70.0), dims=("time", "lat", "lon")
+            ),
             "vimad": xr.DataArray(np.full(shape_3d, 80.0), dims=("time", "lat", "lon")),
         },
         coords={"time": time, "level": level, "lat": lat, "lon": lon},
     )
     ds["level"].attrs["units"] = "Pa"
+    ds["T2m"] = xr.full_like(ds.sp, 283.0).assign_attrs(units="K")
+    ds["u10"] = xr.full_like(ds.sp, 2.0)
+    ds["v10"] = xr.full_like(ds.sp, 3.0)
     return ds
 
 
@@ -283,14 +360,14 @@ def test_build_arco_cache_tile_stores_wall_only_velocities():
     assert "Fx_heat" in tile
 
 
-def test_reconstruct_budget_dataset_keeps_canonical_shape_with_sparse_velocity():
+def test_reconstruct_sparse_cube_dataset_keeps_canonical_shape_with_sparse_velocity():
     tile = cache.build_arco_cache_tile(
         _canonical_dataset(),
         _request(),
         include_benchmark_variables=False,
     )
 
-    out = selection.reconstruct_budget_dataset(tile, _request())
+    out = selection.reconstruct_sparse_cube_dataset(tile, _request())
 
     assert out["u"].dims == ("time", "level", "lat", "lon")
     assert out["v"].dims == ("time", "level", "lat", "lon")
@@ -528,13 +605,12 @@ def test_expand_sparse_wall_bounds_independent_multitile_graph():
         expanded = selection._expand_sparse_wall(wall, template, name="u")
 
     assert len(expanded.data.__dask_graph__()) < len(legacy.data.__dask_graph__()) / 2
-    assert len(pickle.dumps(expanded.data.__dask_graph__())) < len(
-        pickle.dumps(legacy.data.__dask_graph__())
-    ) / 2
-    assert float(expanded.sel(time=200, level=0.0, lat=1.0, lon=0.0).compute()) == 4.0
-    assert bool(
-        expanded.sel(time=200, level=0.0, lat=0.0, lon=40.0).isnull().compute()
+    assert (
+        len(pickle.dumps(expanded.data.__dask_graph__()))
+        < len(pickle.dumps(legacy.data.__dask_graph__())) / 2
     )
+    assert float(expanded.sel(time=200, level=0.0, lat=1.0, lon=0.0).compute()) == 4.0
+    assert bool(expanded.sel(time=200, level=0.0, lat=0.0, lon=40.0).isnull().compute())
 
 
 def test_reconstruct_benchmark_dataset_expands_compact_shell():
@@ -582,7 +658,7 @@ def test_normalize_zarr_chunks_clears_inherited_arco_encoding():
     assert "preferred_chunks" not in out["w"].encoding
     assert "compressor" not in out["w"].encoding
     assert "filters" not in out["w"].encoding
-    assert out["w"].chunks == ((5,), (3,), (5,), (5,))
+    assert out["w"].chunks == ((5,), (37,), (5,), (5,))
     assert out["Fy_mass"].chunks == ((5,), (4,), (3,))
 
 
@@ -591,22 +667,38 @@ def test_tile_id_changes_with_vertical_request_fields():
     ids = {
         cache.tile_id_for_request(
             source_cfg,
-            _request_with(zg_top_pressure=80000.0, zg_bottom="pressure_level", zg_bottom_pressure=100000.0),
+            _request_with(
+                zg_top_pressure=80000.0,
+                zg_bottom="pressure_level",
+                zg_bottom_pressure=100000.0,
+            ),
             include_benchmark_variables=False,
         ),
         cache.tile_id_for_request(
             source_cfg,
-            _request_with(zg_top_pressure=90000.0, zg_bottom="pressure_level", zg_bottom_pressure=100000.0),
+            _request_with(
+                zg_top_pressure=90000.0,
+                zg_bottom="pressure_level",
+                zg_bottom_pressure=100000.0,
+            ),
             include_benchmark_variables=False,
         ),
         cache.tile_id_for_request(
             source_cfg,
-            _request_with(zg_top_pressure=80000.0, zg_bottom="pressure_level", zg_bottom_pressure=90000.0),
+            _request_with(
+                zg_top_pressure=80000.0,
+                zg_bottom="pressure_level",
+                zg_bottom_pressure=90000.0,
+            ),
             include_benchmark_variables=False,
         ),
         cache.tile_id_for_request(
             source_cfg,
-            _request_with(zg_top_pressure=80000.0, zg_bottom="surface_pressure", zg_bottom_pressure=None),
+            _request_with(
+                zg_top_pressure=80000.0,
+                zg_bottom="surface_pressure",
+                zg_bottom_pressure=None,
+            ),
             include_benchmark_variables=False,
         ),
     }
@@ -634,16 +726,22 @@ def test_only_benchmark_tile_id_tracks_benchmark_variable_contract(monkeypatch):
         (*variables.BENCHMARK_VAR_NAMES, "future_benchmark"),
     )
 
-    assert cache.tile_id_for_request(
-        source_cfg,
-        request,
-        include_benchmark_variables=False,
-    ) == core_before
-    assert cache.tile_id_for_request(
-        source_cfg,
-        request,
-        include_benchmark_variables=True,
-    ) != benchmark_before
+    assert (
+        cache.tile_id_for_request(
+            source_cfg,
+            request,
+            include_benchmark_variables=False,
+        )
+        == core_before
+    )
+    assert (
+        cache.tile_id_for_request(
+            source_cfg,
+            request,
+            include_benchmark_variables=True,
+        )
+        != benchmark_before
+    )
 
 
 def test_cache_load_ignores_tiles_from_older_benchmark_contract(
@@ -733,10 +831,12 @@ def test_write_tile_does_not_hold_cache_lock_during_zarr_write(monkeypatch, tmp_
             events.append("exit")
             return self._lock.__exit__(exc_type, exc, tb)
 
+    original_to_zarr = xr.Dataset.to_zarr
+
     def fake_to_zarr(self, path, mode="w", *, consolidated=None):
         assert consolidated is False
         assert events == []
-        Path(path).mkdir(parents=True, exist_ok=True)
+        return original_to_zarr(self, path, mode=mode, consolidated=consolidated)
 
     monkeypatch.setattr(cache, "_cache_write_lock", SpyLock)
     monkeypatch.setattr(xr.Dataset, "to_zarr", fake_to_zarr)
@@ -805,7 +905,9 @@ def test_temporary_tile_write_requires_parent_commit(monkeypatch, tmp_path):
     )
 
 
-def test_parent_commit_removes_concurrent_duplicate_temporary_tile(monkeypatch, tmp_path):
+def test_parent_commit_removes_concurrent_duplicate_temporary_tile(
+    monkeypatch, tmp_path
+):
     source_cfg = _source_cfg()
     request = _request()
     tile = cache.build_arco_cache_tile(
@@ -869,10 +971,18 @@ def test_staged_arco_retrieval_retries_transient_write_failures(monkeypatch, tmp
             raise OSError("Temporary failure in name resolution")
         return tmp_path / "tile.zarr", _tile_write_metadata()
 
-    monkeypatch.setattr(staged_arco_retrieval, "_run_stage_attempt_in_child", fake_run_stage_attempt)
-    monkeypatch.setattr(staged_arco_retrieval.time, "sleep", lambda seconds: sleeps.append(seconds))
-    monkeypatch.setattr(staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_MAX_ATTEMPTS", 2)
-    monkeypatch.setattr(staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_RETRY_BASE_DELAY_SECONDS", 3.0)
+    monkeypatch.setattr(
+        staged_arco_retrieval, "_run_stage_attempt_in_child", fake_run_stage_attempt
+    )
+    monkeypatch.setattr(
+        staged_arco_retrieval.time, "sleep", lambda seconds: sleeps.append(seconds)
+    )
+    monkeypatch.setattr(
+        staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_MAX_ATTEMPTS", 2
+    )
+    monkeypatch.setattr(
+        staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_RETRY_BASE_DELAY_SECONDS", 3.0
+    )
 
     tile_path, metadata = staged_arco_retrieval._stage_window_with_retry(
         tmp_path,
@@ -899,10 +1009,18 @@ def test_staged_arco_retrieval_retries_stage_attempt_timeout(monkeypatch, tmp_pa
             raise TimeoutError("ARCO stage/write attempt exceeded 5 seconds")
         return tmp_path / "tile.zarr", _tile_write_metadata()
 
-    monkeypatch.setattr(staged_arco_retrieval, "_run_stage_attempt_in_child", fake_run_stage_attempt)
-    monkeypatch.setattr(staged_arco_retrieval.time, "sleep", lambda seconds: sleeps.append(seconds))
-    monkeypatch.setattr(staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_MAX_ATTEMPTS", 2)
-    monkeypatch.setattr(staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_RETRY_BASE_DELAY_SECONDS", 3.0)
+    monkeypatch.setattr(
+        staged_arco_retrieval, "_run_stage_attempt_in_child", fake_run_stage_attempt
+    )
+    monkeypatch.setattr(
+        staged_arco_retrieval.time, "sleep", lambda seconds: sleeps.append(seconds)
+    )
+    monkeypatch.setattr(
+        staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_MAX_ATTEMPTS", 2
+    )
+    monkeypatch.setattr(
+        staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_RETRY_BASE_DELAY_SECONDS", 3.0
+    )
 
     tile_path, metadata = staged_arco_retrieval._stage_window_with_retry(
         tmp_path,
@@ -918,7 +1036,9 @@ def test_staged_arco_retrieval_retries_stage_attempt_timeout(monkeypatch, tmp_pa
     assert sleeps == [3.0]
 
 
-def test_staged_arco_retrieval_retries_child_classified_transient_error(monkeypatch, tmp_path):
+def test_staged_arco_retrieval_retries_child_classified_transient_error(
+    monkeypatch, tmp_path
+):
     attempt_calls = []
     sleeps = []
 
@@ -933,10 +1053,18 @@ def test_staged_arco_retrieval_retries_child_classified_transient_error(monkeypa
             )
         return tmp_path / "tile.zarr", _tile_write_metadata()
 
-    monkeypatch.setattr(staged_arco_retrieval, "_run_stage_attempt_in_child", fake_run_stage_attempt)
-    monkeypatch.setattr(staged_arco_retrieval.time, "sleep", lambda seconds: sleeps.append(seconds))
-    monkeypatch.setattr(staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_MAX_ATTEMPTS", 2)
-    monkeypatch.setattr(staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_RETRY_BASE_DELAY_SECONDS", 3.0)
+    monkeypatch.setattr(
+        staged_arco_retrieval, "_run_stage_attempt_in_child", fake_run_stage_attempt
+    )
+    monkeypatch.setattr(
+        staged_arco_retrieval.time, "sleep", lambda seconds: sleeps.append(seconds)
+    )
+    monkeypatch.setattr(
+        staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_MAX_ATTEMPTS", 2
+    )
+    monkeypatch.setattr(
+        staged_arco_retrieval.config, "DEFAULT_ARCO_OPEN_RETRY_BASE_DELAY_SECONDS", 3.0
+    )
 
     tile_path, metadata = staged_arco_retrieval._stage_window_with_retry(
         tmp_path,
@@ -977,27 +1105,25 @@ def test_child_timeout_terminates_reaps_and_cleans_attempt(tmp_path):
     assert not (tmp_path / cache.LOCK_DIR).exists()
 
 
-def test_successful_child_stuck_during_shutdown_is_reaped_and_committed(tmp_path):
-    tile_path, metadata = staged_arco_retrieval._run_stage_attempt_in_child(
-        tmp_path,
-        _source_cfg(),
-        _request(),
-        include_benchmark_variables=False,
-        timeout_seconds=5.0,
-        process_context=multiprocessing.get_context("spawn"),
-        worker=_spawn_lingering_success_worker,
-        child_exit_grace_seconds=0.2,
-    )
-
-    child_pid = int((tile_path / "child.pid").read_text())
+def test_successful_child_stuck_during_shutdown_is_reaped_without_publication(tmp_path):
+    with pytest.raises(
+        staged_arco_retrieval._UnexpectedChildExit, match="did not exit successfully"
+    ):
+        staged_arco_retrieval._run_stage_attempt_in_child(
+            tmp_path,
+            _source_cfg(),
+            _request(),
+            include_benchmark_variables=False,
+            timeout_seconds=10.0,
+            process_context=multiprocessing.get_context("spawn"),
+            worker=_spawn_lingering_success_worker,
+            child_exit_grace_seconds=0.2,
+        )
+    child_pid = int((tmp_path / "success-child.pid").read_text())
     with pytest.raises(ProcessLookupError):
         os.kill(child_pid, 0)
-    assert metadata == _tile_write_metadata()
-    assert cache.exact_tile_exists(
-        tmp_path,
-        _source_cfg(),
-        _request(),
-        include_benchmark_variables=False,
+    assert not cache.exact_tile_exists(
+        tmp_path, _source_cfg(), _request(), include_benchmark_variables=False
     )
     assert not list((tmp_path / cache.TILES_DIR).glob(".*.tmp.zarr"))
 
@@ -1011,15 +1137,17 @@ def test_zero_timeout_still_uses_isolated_child(tmp_path):
         timeout_seconds=0,
         process_context=multiprocessing.get_context("spawn"),
         worker=_spawn_delayed_success_worker,
-        child_exit_grace_seconds=0.2,
+        child_exit_grace_seconds=5.0,
     )
 
     assert tile_path.exists()
-    assert metadata == _tile_write_metadata()
+    assert metadata.staging_json == contracts.staging_json(cache.specs.StagingSpec())
 
 
 def test_unexpected_child_exit_is_terminal_and_cleans_attempt(tmp_path):
-    with pytest.raises(staged_arco_retrieval._UnexpectedChildExit, match="without a message"):
+    with pytest.raises(
+        staged_arco_retrieval._UnexpectedChildExit, match="without a message"
+    ):
         staged_arco_retrieval._run_stage_attempt_in_child(
             tmp_path,
             _source_cfg(),
@@ -1046,7 +1174,9 @@ def test_parent_sigterm_reaps_child_and_cleans_attempt(tmp_path):
                 return
             time.sleep(0.05)
 
-    signal_thread = threading.Thread(target=terminate_parent_after_child_starts, daemon=True)
+    signal_thread = threading.Thread(
+        target=terminate_parent_after_child_starts, daemon=True
+    )
     signal_thread.start()
 
     with pytest.raises(SystemExit) as exc_info:
@@ -1070,7 +1200,9 @@ def test_parent_sigterm_reaps_child_and_cleans_attempt(tmp_path):
     assert not (tmp_path / cache.LOCK_DIR).exists()
 
 
-def test_terminal_child_error_preserves_remote_context_without_retry(monkeypatch, tmp_path):
+def test_terminal_child_error_preserves_remote_context_without_retry(
+    monkeypatch, tmp_path
+):
     attempts = []
 
     def fake_run_stage_attempt(*args, **kwargs):
@@ -1082,7 +1214,9 @@ def test_terminal_child_error_preserves_remote_context_without_retry(monkeypatch
             transient=False,
         )
 
-    monkeypatch.setattr(staged_arco_retrieval, "_run_stage_attempt_in_child", fake_run_stage_attempt)
+    monkeypatch.setattr(
+        staged_arco_retrieval, "_run_stage_attempt_in_child", fake_run_stage_attempt
+    )
 
     with pytest.raises(staged_arco_retrieval._ChildStageAttemptError) as exc_info:
         staged_arco_retrieval._stage_window_with_retry(
@@ -1156,13 +1290,16 @@ def test_staged_retrieval_chunks_day_windows():
 
 def test_staged_retrieval_avoids_store_wide_dask_graph(monkeypatch):
     canonical = _canonical_dataset()
-    source = canonical[["T", "u", "v", "w", "sp"]].rename(
+    source = canonical[["T", "u", "v", "w", "sp", "T2m", "u10", "v10"]].rename(
         {
             "T": "temperature",
             "u": "u_component_of_wind",
             "v": "v_component_of_wind",
             "w": "vertical_velocity",
             "sp": "surface_pressure",
+            "T2m": "2m_temperature",
+            "u10": "10m_u_component_of_wind",
+            "v10": "10m_v_component_of_wind",
         }
     )
     observed = {}
@@ -1185,8 +1322,12 @@ def test_staged_retrieval_avoids_store_wide_dask_graph(monkeypatch):
         materialized.append(data_array.name)
         return original_load(data_array, **kwargs)
 
-    monkeypatch.setattr(staged_arco_retrieval.io, "_open_arco_zarr_with_retry", fake_open)
-    monkeypatch.setattr(staged_arco_retrieval.io, "standardize_era5_dataset", fake_standardize)
+    monkeypatch.setattr(
+        staged_arco_retrieval.io, "_open_arco_zarr_with_retry", fake_open
+    )
+    monkeypatch.setattr(
+        staged_arco_retrieval.io, "standardize_era5_dataset", fake_standardize
+    )
     monkeypatch.setattr(xr.DataArray, "load", tracked_load)
 
     tile = staged_arco_retrieval._build_tile_from_arco(
@@ -1196,7 +1337,16 @@ def test_staged_retrieval_avoids_store_wide_dask_graph(monkeypatch):
     )
 
     assert observed == {"open_chunks": None, "rechunk": False}
-    assert materialized == ["T", "w", "sp", "u_wall", "v_wall"]
+    assert set(materialized) == {
+        "T",
+        "w",
+        "sp",
+        "u_wall",
+        "v_wall",
+        "T2m",
+        "u10",
+        "v10",
+    }
     assert close_events == ["closed"]
     assert tile.sizes["lat"] < canonical.sizes["lat"]
     assert tile.sizes["lon"] < canonical.sizes["lon"]
@@ -1204,13 +1354,16 @@ def test_staged_retrieval_avoids_store_wide_dask_graph(monkeypatch):
 
 def test_staged_retrieval_closes_source_dataset_after_build_error(monkeypatch):
     canonical = _canonical_dataset()
-    source = canonical[["T", "u", "v", "w", "sp"]].rename(
+    source = canonical[["T", "u", "v", "w", "sp", "T2m", "u10", "v10"]].rename(
         {
             "T": "temperature",
             "u": "u_component_of_wind",
             "v": "v_component_of_wind",
             "w": "vertical_velocity",
             "sp": "surface_pressure",
+            "T2m": "2m_temperature",
+            "u10": "10m_u_component_of_wind",
+            "v10": "10m_v_component_of_wind",
         }
     )
     close_events = []
@@ -1230,7 +1383,9 @@ def test_staged_retrieval_closes_source_dataset_after_build_error(monkeypatch):
     def fail_build(*args, **kwargs):
         raise RuntimeError("tile construction failed")
 
-    monkeypatch.setattr(staged_arco_retrieval.cache, "build_arco_cache_tile", fail_build)
+    monkeypatch.setattr(
+        staged_arco_retrieval.cache, "build_arco_cache_tile", fail_build
+    )
 
     with pytest.raises(RuntimeError, match="tile construction failed"):
         staged_arco_retrieval._build_tile_from_arco(
@@ -1278,10 +1433,13 @@ def test_staged_retrieval_main_stages_each_month_chunk(monkeypatch, tmp_path):
         *,
         include_benchmark_variables,
         attempt_timeout_seconds,
+        staging_spec,
     ):
         staged_windows.append((source_cfg.time_start, source_cfg.time_end))
         return tmp_path / f"tile-{len(staged_windows)}.zarr", _tile_write_metadata()
 
+    args.cube_mode = "flux-cube"
+    args.pressure_coverage = "native-all"
     monkeypatch.setattr(staged_arco_retrieval, "parse_args", lambda: args)
     monkeypatch.setattr(
         staged_arco_retrieval,
@@ -1356,8 +1514,12 @@ def test_staged_retrieval_skips_only_exact_existing_tile(monkeypatch, tmp_path):
         )
         return tile_path, cache._tile_write_metadata(tile)
 
+    args.cube_mode = "flux-cube"
+    args.pressure_coverage = "native-all"
     monkeypatch.setattr(staged_arco_retrieval, "parse_args", lambda: args)
-    monkeypatch.setattr(staged_arco_retrieval, "_run_stage_attempt_in_child", fake_run_stage_attempt)
+    monkeypatch.setattr(
+        staged_arco_retrieval, "_run_stage_attempt_in_child", fake_run_stage_attempt
+    )
 
     staged_arco_retrieval.main()
 
@@ -1386,11 +1548,6 @@ def test_cache_load_reconstructs_from_local_tile_without_arco(monkeypatch, tmp_p
         include_benchmark_variables=False,
     )
 
-    def fake_to_zarr(self, path, mode="w", *, consolidated=None):
-        assert consolidated is False
-        Path(path).mkdir(parents=True, exist_ok=True)
-
-    monkeypatch.setattr(xr.Dataset, "to_zarr", fake_to_zarr)
     tile_path = cache.write_tile(
         tmp_path,
         tile,
@@ -1436,7 +1593,10 @@ def test_cache_load_prefers_exact_vertical_tile(monkeypatch, tmp_path):
     )
 
     assert opened == [str(exact_path)]
-    assert out.sizes["level"] == exact_tile.sizes["level"]
+    assert (
+        out.sizes["level"]
+        == selection.select_staging_vertical_extent(exact_tile, request).sizes["level"]
+    )
 
 
 def test_cache_load_rejects_insufficient_vertical_coverage(monkeypatch, tmp_path):
@@ -1447,7 +1607,12 @@ def test_cache_load_rejects_insufficient_vertical_coverage(monkeypatch, tmp_path
         zg_bottom="pressure_level",
         zg_bottom_pressure=100000.0,
     )
-    shallow_path, shallow_tile = _write_indexed_tile(tmp_path, source_cfg, shallow_request)
+    shallow_path, shallow_tile = _write_indexed_tile(
+        tmp_path,
+        source_cfg,
+        shallow_request,
+        staging_spec=cache.specs.StagingSpec(pressure_coverage="integration"),
+    )
     _patch_open_zarr_from_registry(monkeypatch, {str(shallow_path): shallow_tile})
 
     with pytest.raises(cache.OfflineCoverageError, match="No staged ARCO cache tiles"):
@@ -1468,7 +1633,9 @@ def test_cache_load_rejects_different_arco_source_path(monkeypatch, tmp_path):
     with pytest.raises(cache.OfflineCoverageError, match="No staged ARCO cache tiles"):
         cache.load_cache_dataset(
             tmp_path,
-            _staged_source_cfg(staged_cache_root=str(tmp_path), arco_path="gs://example.zarr"),
+            _staged_source_cfg(
+                staged_cache_root=str(tmp_path), arco_path="gs://example.zarr"
+            ),
             _request(),
             include_benchmark_variables=False,
         )
@@ -1614,7 +1781,7 @@ def test_benchmark_cache_load_requires_current_variable_contract(
 
     with pytest.raises(
         cache.OfflineCoverageError,
-        match="older variable contract and must be restaged",
+        match="does not contain benchmark variables",
     ):
         cache.load_cache_dataset(
             tmp_path,
@@ -1635,7 +1802,9 @@ def test_wall_only_reconstruction_matches_full_budget(tmp_path):
     )
     full_subset = selection.select_staging_horizontal_extent(full_ds, request.bbox)
     full_subset = selection.select_staging_vertical_extent(full_subset, request)
-    staged_ds = selection.reconstruct_budget_dataset(tile, request)
+    staged_ds = selection.reconstruct_sparse_cube_dataset(
+        selection.select_staging_vertical_extent(tile, request), request
+    )
 
     full_domain, full_halo, full_spec = grid.determine_domain(full_subset, request)
     staged_domain, staged_halo, staged_spec = grid.determine_domain(staged_ds, request)
@@ -1672,21 +1841,16 @@ def test_cache_missing_coverage_fails_clearly(tmp_path):
         time_end="1940-06-01T04:00:00",
     )
 
-    with pytest.raises(cache.OfflineCoverageError, match="No staged ARCO cache tiles"):
+    with pytest.raises(
+        cache.OfflineCoverageError, match="Staged catalog does not exist"
+    ):
         cache.load_cache_dataset(tmp_path, source_cfg, _request())
 
 
-def test_staged_arco_retrieval_rejects_surface_variables(monkeypatch, tmp_path):
-    args = cli.parse_args(
-        [
-            "--region",
-            "pnw_bartusek",
-            "--staged-cache-root",
-            str(tmp_path),
-            "--use-surface-variables",
-        ]
+def test_retrieval_parser_rejects_calculation_only_surface_flags(monkeypatch):
+    monkeypatch.setattr(
+        sys, "argv", ["staged_arco_retrieval", "--use-surface-variables"]
     )
-    monkeypatch.setattr(staged_arco_retrieval, "parse_args", lambda: args)
-
-    with pytest.raises(NotImplementedError, match=variables.SURFACE_VARIABLE_ERROR):
-        staged_arco_retrieval.main()
+    with pytest.raises(SystemExit) as exc:
+        staged_arco_retrieval.parse_args()
+    assert exc.value.code == 2

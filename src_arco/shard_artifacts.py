@@ -2,35 +2,23 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
 import sqlite3
 import tempfile
-from typing import Any, Iterable
+from collections.abc import Iterable
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+from typing import Any
 
+from . import catalog, contracts
 
 SHARD_MANIFEST_NAME = "shard-manifest.json"
 SUCCESS_MARKER_NAME = "_SUCCESS.json"
-SHARD_SCHEMA_VERSION = 1
-TILE_COLUMNS = (
-    "tile_id",
-    "path",
-    "time_start",
-    "time_end",
-    "lat_min",
-    "lat_max",
-    "lon_min",
-    "lon_max",
-    "level_min",
-    "level_max",
-    "include_benchmark",
-    "request_json",
-    "source_json",
-    "created_at",
-)
+SHARD_SCHEMA_VERSION = 2
+TILE_COLUMNS = catalog.TILE_COLUMNS
+LEGACY_TILE_COLUMNS = catalog.LEGACY_COLUMNS
 
 
 class ShardValidationError(RuntimeError):
@@ -76,9 +64,8 @@ def read_tile_rows(cache_root: Path) -> tuple[list[dict[str, Any]], str]:
     if not database.is_file():
         raise ShardValidationError(f"Shard is missing cache.sqlite: {cache_root}")
 
-    uri = f"file:{database.resolve()}?mode=ro"
     try:
-        with sqlite3.connect(uri, uri=True) as conn:
+        with catalog.connect_readonly(cache_root) as conn:
             integrity = conn.execute("PRAGMA integrity_check").fetchone()
             if integrity is None or integrity[0] != "ok":
                 detail = integrity[0] if integrity else "no result"
@@ -88,7 +75,10 @@ def read_tile_rows(cache_root: Path) -> tuple[list[dict[str, Any]], str]:
             columns = tuple(
                 row[1] for row in conn.execute("PRAGMA table_info(tiles)").fetchall()
             )
-            if columns != TILE_COLUMNS:
+            version = catalog.read_version(conn)
+            profile = catalog.read_staging_spec(conn)
+            expected_columns = LEGACY_TILE_COLUMNS if version == 2 else TILE_COLUMNS
+            if columns != expected_columns:
                 raise ShardValidationError(
                     f"Unexpected tiles schema in {database}: {columns!r}"
                 )
@@ -98,24 +88,39 @@ def read_tile_rows(cache_root: Path) -> tuple[list[dict[str, Any]], str]:
             if schema_row is None or not schema_row[0]:
                 raise ShardValidationError(f"Missing tiles table in {database}")
             rows = [
-                dict(zip(TILE_COLUMNS, row))
+                dict(zip(expected_columns, row))
                 for row in conn.execute(
-                    f"SELECT {', '.join(TILE_COLUMNS)} FROM tiles ORDER BY tile_id"
+                    f"SELECT {', '.join(expected_columns)} FROM tiles ORDER BY tile_id"
                 ).fetchall()
             ]
-    except sqlite3.Error as exc:
-        raise ShardValidationError(f"Cannot read shard database {database}: {exc}") from exc
+    except (sqlite3.Error, ValueError) as exc:
+        raise ShardValidationError(
+            f"Cannot read shard database {database}: {exc}"
+        ) from exc
 
     if not rows:
         raise ShardValidationError(f"Shard database contains no tiles: {database}")
     for row in rows:
+        if (profile is not None) and (
+            row["cache_schema"] != contracts.CACHE_SCHEMA
+            or row["cube_mode"] != profile.cube_mode
+            or row["staging_json"] != contracts.staging_json(profile)
+        ):
+            raise ShardValidationError(
+                "Shard catalog contains mixed staging contracts."
+            )
         relative = safe_relative_path(str(row["path"]), field="tile path")
         tile_path = cache_root.joinpath(*relative.parts)
+        if not tile_path.resolve().is_relative_to(cache_root.resolve()):
+            raise ShardValidationError("Tile path escapes its shard root.")
         if not tile_path.is_dir():
             raise ShardValidationError(
                 f"Tile {row['tile_id']} is missing from shard: {relative}"
             )
-        if not (tile_path / "zarr.json").is_file() and not (tile_path / ".zgroup").is_file():
+        if (
+            not (tile_path / "zarr.json").is_file()
+            and not (tile_path / ".zgroup").is_file()
+        ):
             raise ShardValidationError(
                 f"Tile {row['tile_id']} has no Zarr group metadata: {relative}"
             )
@@ -129,8 +134,7 @@ def _iter_cache_files(cache_root: Path) -> Iterable[Path]:
         if path.is_symlink():
             raise ShardValidationError(f"Shard cannot contain symbolic links: {path}")
         if ".write.lock" in relative.parts or any(
-            part.startswith(".")
-            and (part.endswith(".tmp.zarr") or part.endswith(".tmp"))
+            part.startswith(".") and part.endswith((".tmp.zarr", ".tmp"))
             for part in relative.parts
         ):
             raise ShardValidationError(
@@ -161,7 +165,12 @@ def build_shard_manifest(
     if not files:
         raise ShardValidationError(f"Shard contains no files: {cache_root}")
     return {
-        "schema_version": SHARD_SCHEMA_VERSION,
+        "schema_version": SHARD_SCHEMA_VERSION if "staging_json" in rows[0] else 1,
+        **(
+            {"staging": json.loads(rows[0]["staging_json"])}
+            if "staging_json" in rows[0]
+            else {}
+        ),
         "campaign_sha256": campaign_sha256,
         "year": year,
         "time_start": time_start,
@@ -204,13 +213,15 @@ def load_json(path: Path, *, description: str) -> dict[str, Any]:
 
 
 def manifest_file_map(manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    if manifest.get("schema_version") != SHARD_SCHEMA_VERSION:
+    if manifest.get("schema_version") not in (1, SHARD_SCHEMA_VERSION):
         raise ShardValidationError(
             f"Unsupported shard manifest schema: {manifest.get('schema_version')!r}"
         )
     files = manifest.get("files")
     if not isinstance(files, list) or not files:
-        raise ShardValidationError("Shard manifest must contain a non-empty files list.")
+        raise ShardValidationError(
+            "Shard manifest must contain a non-empty files list."
+        )
     result: dict[str, dict[str, Any]] = {}
     for entry in files:
         if not isinstance(entry, dict) or set(entry) != {"path", "size", "sha256"}:
@@ -221,7 +232,9 @@ def manifest_file_map(manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
             entry["path"], field="manifest file path"
         ).as_posix()
         if path_string in result:
-            raise ShardValidationError(f"Duplicate file in shard manifest: {path_string}")
+            raise ShardValidationError(
+                f"Duplicate file in shard manifest: {path_string}"
+            )
         size = entry["size"]
         digest = entry["sha256"]
         if isinstance(size, bool) or not isinstance(size, int) or size < 0:
@@ -274,7 +287,7 @@ def validate_completed_shard(
         shard_root / SUCCESS_MARKER_NAME,
         description="shard success marker",
     )
-    if success.get("schema_version") != SHARD_SCHEMA_VERSION:
+    if success.get("schema_version") not in (1, SHARD_SCHEMA_VERSION):
         raise ShardValidationError("Unsupported shard success-marker schema.")
     if success.get("campaign_sha256") != campaign_sha256:
         raise ShardValidationError(
@@ -289,8 +302,28 @@ def validate_completed_shard(
     manifest = load_json(manifest_path, description="shard manifest")
     if sha256_file(manifest_path) != success.get("manifest_sha256"):
         raise ShardValidationError(f"Shard manifest checksum mismatch for year={year}.")
-    if manifest.get("campaign_sha256") != campaign_sha256 or manifest.get("year") != year:
+    if (
+        manifest.get("campaign_sha256") != campaign_sha256
+        or manifest.get("year") != year
+    ):
         raise ShardValidationError(f"Shard manifest identity mismatch for year={year}.")
+    with catalog.connect_readonly(shard_root) as conn:
+        spec = catalog.read_staging_spec(conn)
+    expected_version = 1 if spec is None else SHARD_SCHEMA_VERSION
+    if (
+        success.get("schema_version") != expected_version
+        or manifest.get("schema_version") != expected_version
+    ):
+        raise ShardValidationError(
+            "Shard schema declarations disagree with its catalog."
+        )
+    if spec is not None and (
+        manifest.get("staging") != contracts.staging_identity(spec)
+        or success.get("staging") != contracts.staging_identity(spec)
+    ):
+        raise ShardValidationError(
+            "Shard staging declarations disagree with its catalog."
+        )
     validate_manifest_files(shard_root, manifest, verify_hashes=verify_hashes)
     read_tile_rows(shard_root)
     return success, manifest
@@ -311,5 +344,7 @@ def tile_content_signature(manifest: dict[str, Any], tile_path: str) -> str:
                 }
             )
     if not entries:
-        raise ShardValidationError(f"Manifest has no files for tile path {tile_path!r}.")
+        raise ShardValidationError(
+            f"Manifest has no files for tile path {tile_path!r}."
+        )
     return sha256_json(entries)

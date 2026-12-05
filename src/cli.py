@@ -8,12 +8,14 @@ The returned Namespace is intentionally aligned with the attributes consumed by
 from __future__ import annotations
 
 import argparse
-from typing import Optional, Sequence
+from collections.abc import Sequence
 
 from . import config
 
 
-def build_arg_parser() -> argparse.ArgumentParser:
+def build_arg_parser(
+    *, include_surface_controls: bool = True
+) -> argparse.ArgumentParser:
     """Create the parser used to collect DomainRequest CLI inputs."""
     parser = argparse.ArgumentParser(
         prog="run_budget",
@@ -99,29 +101,29 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Clip bottom-layer contribution instead of allowing overflow.",
     )
 
+    if include_surface_controls:
+        surface_var_group = parser.add_mutually_exclusive_group()
+        surface_var_group.add_argument(
+            "--use-surface-variables",
+            dest="use_surface_variables",
+            action="store_true",
+            default=None,
+            help="Include surface variables (T2m, u10, v10) in budget calculations instead of lowest model level variables.",
+        )
+        surface_var_group.add_argument(
+            "--no-use-surface-variables",
+            dest="use_surface_variables",
+            action="store_false",
+            help="Use lowest model level variables in budget calculations instead of surface variables.",
+        )
 
-    surface_var_group = parser.add_mutually_exclusive_group()
-    surface_var_group.add_argument(
-        "--use-surface-variables",
-        dest="use_surface_variables",
-        action="store_true",
-        default=None,
-        help="Include surface variables (T2m, u10, v10) in budget calculations instead of lowest model level variables.",
-    )
-    surface_var_group.add_argument(
-        "--no-use-surface-variables",
-        dest="use_surface_variables",
-        action="store_false",
-        help="Use lowest model level variables in budget calculations instead of surface variables.",
-    )
-
-    parser.add_argument(
-        "--surface-variable-mode",
-        dest="surface_variable_mode",
-        choices=("none", "combined", "diagnostic_only"),
-        default=None,
-        help="How surface variables should be handled when they are enabled.",
-    )
+        parser.add_argument(
+            "--surface-variable-mode",
+            dest="surface_variable_mode",
+            choices=("none", "combined", "diagnostic_only"),
+            default=None,
+            help="How surface variables should be handled when they are enabled.",
+        )
 
     parser.add_argument(
         "--data-source",
@@ -168,7 +170,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--time-end",
-        dest="time_end",        
+        dest="time_end",
         type=str,
         default=None,
         help="End time for data selection (ISO format, e.g. 1941-06-07T23:00:00).",
@@ -261,9 +263,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Overwrite existing production or opted-in ad hoc NetCDF output files.",
     )
 
-
     return parser
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     """Parse CLI args and return a Namespace for build_request_from_cli."""
     return build_arg_parser().parse_args(argv)

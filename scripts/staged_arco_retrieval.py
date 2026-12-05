@@ -1,12 +1,16 @@
-from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+import hashlib
+import json
 import multiprocessing
-from multiprocessing.connection import Connection
-from pathlib import Path
 import signal
 import sys
 import time
 import traceback
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from multiprocessing.connection import Connection
+from pathlib import Path
+
+import numpy as np
 
 PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
 if PROJECT_ROOT not in sys.path:
@@ -15,7 +19,6 @@ if PROJECT_ROOT not in sys.path:
 from scripts import run_budget
 from src import cli, config, io, specs, terms
 from src_arco import cache, variables
-
 
 CHILD_EXIT_GRACE_SECONDS = 10.0
 CHILD_POLL_SECONDS = 0.25
@@ -34,7 +37,9 @@ class _ChildStageAttemptError(RuntimeError):
         self.message = message
         self.remote_traceback = remote_traceback
         self.transient = transient
-        super().__init__(f"{error_type}: {message}\nChild traceback:\n{remote_traceback}")
+        super().__init__(
+            f"{error_type}: {message}\nChild traceback:\n{remote_traceback}"
+        )
 
 
 class _UnexpectedChildExit(RuntimeError):
@@ -51,9 +56,11 @@ def _elapsed_seconds(start: float) -> str:
 
 
 def parse_args():
-    parser = cli.build_arg_parser()
+    parser = cli.build_arg_parser(include_surface_controls=False)
     parser.prog = "staged_arco_retrieval"
-    parser.description = "Populate an indexed local ARCO ERA5 cache for offline budget runs."
+    parser.description = (
+        "Populate an indexed local ARCO ERA5 cache for offline budget runs."
+    )
     parser.add_argument(
         "--run-start-month-day",
         dest="run_start_month_day",
@@ -88,7 +95,19 @@ def parse_args():
             "Use 0 to disable the timeout."
         ),
     )
+    parser.add_argument(
+        "--cube-mode", choices=("flux-cube", "full-cube"), default="flux-cube"
+    )
+    parser.add_argument(
+        "--pressure-coverage",
+        choices=("native-all", "integration"),
+        default="native-all",
+    )
     return parser.parse_args()
+
+
+def build_staging_spec_from_cli(args) -> specs.StagingSpec:
+    return specs.StagingSpec(args.cube_mode, args.pressure_coverage)
 
 
 def main() -> None:
@@ -97,21 +116,13 @@ def main() -> None:
         raise ValueError("staged_arco_retrieval.py can only retrieve from ARCO ERA5.")
     if args.staged_cache_root is None:
         raise ValueError("staged_arco_retrieval.py requires --staged-cache-root.")
-    surface_variables_requested = (
-        args.use_surface_variables
-        if args.use_surface_variables is not None
-        else config.DEFAULT_USE_SURFACE_VARIABLES
-    )
-    if surface_variables_requested:
-        raise NotImplementedError(variables.SURFACE_VARIABLE_ERROR)
+    staging_spec = build_staging_spec_from_cli(args)
 
     request = run_budget.build_request_from_cli(args)
     if args.include_benchmark_variables:
         terms.require_full_column_benchmark_domain(request)
-    surface_specs = run_budget.build_surface_behaviour_from_cli(args)
-    variables.require_no_surface_variables(surface_specs)
 
-    cache_root = cache.init_cache_root(args.staged_cache_root)
+    cache_root = cache.init_cache_root(args.staged_cache_root, staging_spec)
     _log_info(f"staged ARCO cache root: {cache_root}")
 
     stage_time_chunk = getattr(args, "stage_time_chunk", "month")
@@ -124,7 +135,9 @@ def main() -> None:
         f"stage_attempt_timeout_seconds={attempt_timeout_seconds}"
     )
     for time_start, time_end in _iter_time_windows(args):
-        chunk_windows = list(_iter_chunked_time_windows(time_start, time_end, stage_time_chunk))
+        chunk_windows = list(
+            _iter_chunked_time_windows(time_start, time_end, stage_time_chunk)
+        )
         if len(chunk_windows) > 1:
             _log_info(
                 f"staging window {time_start} to {time_end} "
@@ -143,8 +156,11 @@ def main() -> None:
                 source_cfg,
                 request,
                 include_benchmark_variables=args.include_benchmark_variables,
+                staging_spec=staging_spec,
             ):
-                _log_info(f"exact staged tile already exists for {chunk_start} to {chunk_end}; skipping")
+                _log_info(
+                    f"exact staged tile already exists for {chunk_start} to {chunk_end}; skipping"
+                )
                 continue
 
             _log_info(f"staging ARCO ERA5 {chunk_start} to {chunk_end}")
@@ -153,6 +169,7 @@ def main() -> None:
                 source_cfg,
                 request,
                 include_benchmark_variables=args.include_benchmark_variables,
+                staging_spec=staging_spec,
                 attempt_timeout_seconds=attempt_timeout_seconds,
             )
             _log_info(
@@ -167,6 +184,7 @@ def _stage_window_with_retry(
     request: specs.DomainRequest,
     *,
     include_benchmark_variables: bool,
+    staging_spec: specs.StagingSpec = specs.DEFAULT_STAGING_SPEC,
     attempt_timeout_seconds: float | None = None,
 ):
     max_attempts = config.DEFAULT_ARCO_OPEN_MAX_ATTEMPTS
@@ -187,6 +205,7 @@ def _stage_window_with_retry(
                 source_cfg,
                 request,
                 include_benchmark_variables=include_benchmark_variables,
+                staging_spec=staging_spec,
                 timeout_seconds=attempt_timeout_seconds,
             )
             _log_info(
@@ -232,6 +251,7 @@ def _run_stage_attempt_in_child(
     request: specs.DomainRequest,
     *,
     include_benchmark_variables: bool,
+    staging_spec: specs.StagingSpec = specs.DEFAULT_STAGING_SPEC,
     timeout_seconds: float | None,
     process_context=None,
     worker=None,
@@ -246,6 +266,7 @@ def _run_stage_attempt_in_child(
         source_cfg,
         request,
         include_benchmark_variables=include_benchmark_variables,
+        staging_spec=staging_spec,
     )
     receive_conn, send_conn = context.Pipe(duplex=False)
     process = context.Process(
@@ -257,6 +278,7 @@ def _run_stage_attempt_in_child(
             source_cfg,
             request,
             include_benchmark_variables,
+            staging_spec,
         ),
         name=f"arco-stage-{source_cfg.time_start or 'unbounded'}",
     )
@@ -284,9 +306,17 @@ def _run_stage_attempt_in_child(
                     str(message.get("traceback", "")),
                     transient=bool(message.get("transient", False)),
                 )
-            if status != "success" or not isinstance(message.get("metadata"), cache._TileWriteMetadata):
-                raise RuntimeError(f"Invalid ARCO stage/write child response: {message!r}")
+            if status != "success" or not isinstance(
+                message.get("metadata"), cache._TileWriteMetadata
+            ):
+                raise RuntimeError(
+                    f"Invalid ARCO stage/write child response: {message!r}"
+                )
 
+            if process.exitcode != 0:
+                raise _UnexpectedChildExit(
+                    f"ARCO stage/write child did not exit successfully (exitcode={process.exitcode}); temporary data will not be published."
+                )
             metadata = message["metadata"]
             tile_path = cache._commit_temporary_tile(
                 cache_root,
@@ -295,6 +325,7 @@ def _run_stage_attempt_in_child(
                 source_cfg,
                 request,
                 include_benchmark_variables=include_benchmark_variables,
+                staging_spec=staging_spec,
             )
             return tile_path, metadata
     finally:
@@ -318,12 +349,14 @@ def _stage_attempt_worker(
     source_cfg: specs.DataSourceConfig,
     request: specs.DomainRequest,
     include_benchmark_variables: bool,
+    staging_spec: specs.StagingSpec = specs.DEFAULT_STAGING_SPEC,
 ) -> None:
     try:
         tile = _build_tile_from_arco(
             source_cfg,
             request,
             include_benchmark_variables=include_benchmark_variables,
+            staging_spec=staging_spec,
         )
         _log_info(
             f"writing staged tile to local cache root {cache_root} "
@@ -336,9 +369,10 @@ def _stage_attempt_worker(
             source_cfg,
             request,
             include_benchmark_variables=include_benchmark_variables,
+            staging_spec=staging_spec,
         )
         send_conn.send({"status": "success", "metadata": metadata})
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - Serialize any remote worker failure for the parent.
         send_conn.send(
             {
                 "status": "error",
@@ -400,7 +434,7 @@ def _receive_child_message(receive_conn: Connection, *, process) -> dict:
             f"without a message (exitcode={process.exitcode})"
         ) from exc
     if not isinstance(message, dict):
-        raise RuntimeError(f"Invalid ARCO stage/write child message: {message!r}")
+        raise TypeError(f"Invalid ARCO stage/write child message: {message!r}")
     return message
 
 
@@ -451,7 +485,9 @@ def _iter_time_windows(args):
                 "Campaign staging requires both --production-start-year and --production-end-year."
             )
         if args.production_start_year > args.production_end_year:
-            raise ValueError("--production-start-year cannot exceed --production-end-year.")
+            raise ValueError(
+                "--production-start-year cannot exceed --production-end-year."
+            )
 
         for year in range(args.production_start_year, args.production_end_year + 1):
             yield (
@@ -505,10 +541,12 @@ def _parse_hourly_iso_time(value: str) -> datetime:
 
 def _next_chunk_boundary(current: datetime, chunk: str) -> datetime:
     if chunk == "day":
-        return datetime(current.year, current.month, current.day) + timedelta(days=1)
+        return datetime(
+            current.year, current.month, current.day, tzinfo=current.tzinfo
+        ) + timedelta(days=1)
     if current.month == 12:
-        return datetime(current.year + 1, 1, 1)
-    return datetime(current.year, current.month + 1, 1)
+        return datetime(current.year + 1, 1, 1, tzinfo=current.tzinfo)
+    return datetime(current.year, current.month + 1, 1, tzinfo=current.tzinfo)
 
 
 def _format_time(value: datetime) -> str:
@@ -520,10 +558,11 @@ def _build_tile_from_arco(
     request: specs.DomainRequest,
     *,
     include_benchmark_variables: bool,
+    staging_spec: specs.StagingSpec = specs.DEFAULT_STAGING_SPEC,
 ):
-    var_map = dict(variables.ARCO_CORE_VAR_MAP)
-    if include_benchmark_variables:
-        var_map.update(variables.ARCO_BENCHMARK_VAR_MAP)
+    var_map = variables.staging_variable_map(
+        include_benchmark_variables=include_benchmark_variables
+    )
 
     build_started = time.monotonic()
     _log_info(f"opening ARCO zarr store {source_cfg.arco_path}")
@@ -534,6 +573,20 @@ def _build_tile_from_arco(
     source_ds = io._open_arco_zarr_with_retry(source_cfg, chunks=None)
     try:
         _log_info(f"opened ARCO zarr store in {_elapsed_seconds(build_started)}")
+        source_metadata = {
+            "dataset": source_ds.attrs,
+            "variables": {
+                name: {
+                    "attrs": source_ds[name].attrs,
+                    "dims": source_ds[name].dims,
+                    "dtype": str(source_ds[name].dtype),
+                }
+                for name in var_map
+            },
+        }
+        source_digest = hashlib.sha256(
+            json.dumps(source_metadata, sort_keys=True, default=str).encode()
+        ).hexdigest()
         _log_info(f"selecting ARCO source variables: {list(var_map)}")
         ds = source_ds[list(var_map.keys())]
         if source_cfg.time_start is not None or source_cfg.time_end is not None:
@@ -546,11 +599,14 @@ def _build_tile_from_arco(
         ds = ds.rename(var_map)
         _log_info("standardizing ARCO dataset metadata and chunks")
         ds = io.standardize_era5_dataset(ds, source_cfg, rechunk=False)
-        _log_info("building wall-only staged tile metadata")
+        _log_info(
+            f"building {staging_spec.cube_mode} staged tile metadata ({staging_spec.pressure_coverage})"
+        )
         tile = cache.build_arco_cache_tile(
             ds,
             request,
             include_benchmark_variables=include_benchmark_variables,
+            staging_spec=staging_spec,
         )
         _log_info(
             f"built staged tile metadata in {_elapsed_seconds(build_started)} "
@@ -559,6 +615,23 @@ def _build_tile_from_arco(
         for variable_name in tuple(tile.data_vars):
             _log_info(f"materializing selected staged variable {variable_name}")
             tile[variable_name] = tile[variable_name].load()
+        ranges = {}
+        for name in tile.data_vars:
+            values = np.asarray(tile[name].values)
+            finite = values[np.isfinite(values)]
+            ranges[name] = {
+                "finite_count": int(finite.size),
+                "sample_count": int(values.size),
+                "min": float(finite.min()) if finite.size else None,
+                "max": float(finite.max()) if finite.size else None,
+            }
+        for name, canonical in var_map.items():
+            if canonical in tile:
+                tile[canonical].attrs["ehb_source_variable"] = name
+        for name, height in [("T2m", 2), ("u10", 10), ("v10", 10)]:
+            tile[name].attrs["height_above_surface_m"] = height
+        tile.attrs["ehb_source_metadata_sha256"] = source_digest
+        tile.attrs["ehb_observed_ranges"] = json.dumps(ranges, sort_keys=True)
         return tile
     finally:
         _log_info("closing ARCO source dataset")

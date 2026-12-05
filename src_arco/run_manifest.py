@@ -2,22 +2,85 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from datetime import datetime, timezone
 import fcntl
 import json
 import os
-from pathlib import Path
 import re
 import tempfile
-from typing import Any, Iterator, Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
 
 from src_arco.campaign import Campaign
-
 
 SCHEMA_VERSION = 1
 MANIFEST_NAME = "production_run.json"
 LOCK_NAME = ".production_run.lock"
+RESEARCH_MANIFEST_NAME = "research_run.json"
+RESEARCH_CONTEXT = "flux-gradients-comparison"
+
+
+def manifest_name(execution_context: str = "production") -> str:
+    if execution_context == "production":
+        return MANIFEST_NAME
+    if execution_context == RESEARCH_CONTEXT:
+        return RESEARCH_MANIFEST_NAME
+    raise StagedRunManifestError("Unsupported execution context.")
+
+
+def _require_research_git(provenance, commit=None):
+    expected = {
+        "branch": "project/flux-gradients-comparison",
+        "upstream": "origin/project/flux-gradients-comparison",
+        "dirty": False,
+    }
+    if not isinstance(provenance, dict) or any(
+        provenance.get(k) != v for k, v in expected.items()
+    ):
+        raise StagedRunManifestError(
+            "Dependency research Git provenance does not match."
+        )
+    actual = _require_commit(provenance.get("commit"))
+    if commit is not None and actual != _require_commit(commit):
+        raise StagedRunManifestError("Research execution commit does not match.")
+
+
+def _require_execution_context(payload, context, commit=None):
+    manifest_name(context)
+    if payload.get("execution_context", "production") != context:
+        raise StagedRunManifestError("Execution context does not match.")
+    if context == RESEARCH_CONTEXT:
+        _require_research_git(payload.get("git"), commit)
+        # Import here to keep the generic manifest module usable independently.
+        from scripts.flux_gradients_project import ProjectPaths, validate_project_paths
+
+        try:
+            raw = payload["research_paths"]
+            paths = ProjectPaths(
+                **{
+                    key: tuple(Path(p).resolve() for p in value)
+                    if key == "protected_roots"
+                    else Path(value).resolve()
+                    for key, value in raw.items()
+                }
+            )
+            validate_project_paths(paths)
+            if (
+                payload["paths"]["staged_cache_root"] != str(paths.cache)
+                or payload["paths"]["project_root"] != str(paths.project)
+                or payload["paths"]["log_dir"] != str(paths.logs)
+            ):
+                raise ValueError("Research manifest path declarations disagree.")
+            if not re.fullmatch("[0-9a-f]{64}", payload.get("settings_sha256", "")):
+                raise ValueError("Research settings digest is missing.")
+        except (TypeError, KeyError, ValueError) as exc:
+            raise StagedRunManifestError(
+                f"Invalid research paths or settings: {exc}"
+            ) from exc
+    else:
+        _require_production_git(payload.get("git"), commit)
 
 
 class StagedRunManifestError(RuntimeError):
@@ -74,6 +137,9 @@ def build_staged_run_manifest(
     consolidation_select: str,
     consolidation_walltime: str,
     now: str | None = None,
+    execution_context: str = "production",
+    research_paths: Mapping[str, Any] | None = None,
+    settings_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Build one normalized immutable staged-run identity."""
     if first_task_index < 0 or last_task_index < first_task_index:
@@ -85,7 +151,7 @@ def build_staged_run_manifest(
             "scheduler array size does not match the campaign year count."
         )
 
-    return {
+    payload = {
         "schema_version": SCHEMA_VERSION,
         "run_type": "staged_arco_retrieval",
         "created_at": now or utc_now(),
@@ -150,12 +216,36 @@ def build_staged_run_manifest(
         "submissions": [],
     }
 
+    if execution_context != "production":
+        manifest_name(execution_context)
+        if campaign.staging_spec is None or research_paths is None:
+            raise StagedRunManifestError(
+                "Research execution requires new staging and resolved project paths."
+            )
+        if not isinstance(settings_sha256, str) or not re.fullmatch(
+            "[0-9a-f]{64}", settings_sha256
+        ):
+            raise StagedRunManifestError(
+                "Research execution requires a settings SHA-256."
+            )
+        payload.update(
+            execution_context=execution_context,
+            research_paths=dict(research_paths),
+            settings_sha256=settings_sha256,
+        )
+    _require_execution_context(payload, execution_context)
+    return payload
 
-def _load_manifest(path: Path) -> dict[str, Any]:
+
+def _load_manifest(
+    path: Path, *, execution_context: str = "production"
+) -> dict[str, Any]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
-        raise StagedRunManifestError(f"Staged run manifest does not exist: {path}") from exc
+        raise StagedRunManifestError(
+            f"Staged run manifest does not exist: {path}"
+        ) from exc
     except json.JSONDecodeError as exc:
         raise StagedRunManifestError(
             f"Staged run manifest is not valid JSON: {path}: {exc}"
@@ -175,6 +265,23 @@ def _load_manifest(path: Path) -> dict[str, Any]:
         raise StagedRunManifestError("Staged run manifest submissions must be a list.")
     if not all(isinstance(entry, dict) for entry in submissions):
         raise StagedRunManifestError("Staged run manifest submissions must be objects.")
+    if payload.get(
+        "execution_context", "production"
+    ) != execution_context or path.name != manifest_name(execution_context):
+        raise StagedRunManifestError(
+            "Manifest filename or execution context does not match."
+        )
+    _require_execution_context(payload, execution_context)
+    if (
+        path.resolve()
+        != (
+            Path(payload["paths"]["staged_cache_root"])
+            / manifest_name(execution_context)
+        ).resolve()
+    ):
+        raise StagedRunManifestError(
+            "Manifest path does not belong to its declared cache."
+        )
     return payload
 
 
@@ -197,7 +304,9 @@ def _require_production_git(provenance: Any, commit: str | None = None) -> None:
     if not isinstance(provenance, dict) or any(
         provenance.get(key) != value for key, value in expected.items()
     ):
-        raise StagedRunManifestError("Dependency production Git provenance does not match.")
+        raise StagedRunManifestError(
+            "Dependency production Git provenance does not match."
+        )
     _require_commit(provenance.get("commit"))
 
 
@@ -208,6 +317,7 @@ def verify_consolidation_dependency(
     staged_cache_root: str | Path,
     git_commit: str,
     consolidation_job_id: str,
+    execution_context: str = "production",
 ) -> str:
     """Fail closed unless a pending calculation names its own consolidation."""
     if not re.fullmatch(r"[0-9]+\.[A-Za-z0-9][A-Za-z0-9_.-]*", consolidation_job_id):
@@ -216,15 +326,19 @@ def verify_consolidation_dependency(
         )
     path = Path(manifest_path)
     cache_root = Path(_require_absolute_path(staged_cache_root, "staged_cache_root"))
-    if path.resolve() != (cache_root / MANIFEST_NAME).resolve():
-        raise StagedRunManifestError("Dependency manifest must belong to the staged cache.")
-    payload = _load_manifest(path)
+    if path.resolve() != (cache_root / manifest_name(execution_context)).resolve():
+        raise StagedRunManifestError(
+            "Dependency manifest must belong to the staged cache."
+        )
+    payload = _load_manifest(path, execution_context=execution_context)
     if payload.get("campaign") != {
         "sha256": campaign.sha256(),
         "configuration": campaign.to_mapping(),
     }:
-        raise StagedRunManifestError("Dependency campaign configuration does not match.")
-    _require_production_git(payload.get("git"))
+        raise StagedRunManifestError(
+            "Dependency campaign configuration does not match."
+        )
+    _require_execution_context(payload, execution_context)
     paths = payload.get("paths")
     if not isinstance(paths, dict) or paths.get("staged_cache_root") != str(cache_root):
         raise StagedRunManifestError("Dependency staged cache root does not match.")
@@ -246,21 +360,37 @@ def verify_consolidation_dependency(
     if entry.get("kind") == "consolidation_retry":
         execution = entry.get("execution")
         if not isinstance(execution, dict):
-            raise StagedRunManifestError("Consolidation retry execution provenance is missing.")
-        _verify_retry(path, payload, {**payload, **execution}, entry["retrieval_job_id"])
+            raise StagedRunManifestError(
+                "Consolidation retry execution provenance is missing."
+            )
+        _verify_retry(
+            path,
+            payload,
+            {**payload, **execution},
+            entry["retrieval_job_id"],
+            execution_context=execution_context,
+        )
         provenance = execution.get("git")
-    _require_production_git(provenance, git_commit)
+    _require_execution_context(
+        {**payload, "git": provenance}, execution_context, git_commit
+    )
     return str(path)
 
 
 def _verify_retry(
-    path: Path, existing: Mapping[str, Any], desired: Mapping[str, Any],
+    path: Path,
+    existing: Mapping[str, Any],
+    desired: Mapping[str, Any],
     retrieval_job_id: str,
+    *,
+    execution_context: str = "production",
 ) -> None:
     if not isinstance(retrieval_job_id, str) or not re.fullmatch(
         r"[0-9]+(?:\[\])?\.[A-Za-z0-9][A-Za-z0-9_.-]*", retrieval_job_id
     ):
-        raise StagedRunManifestError("Retry requires a fully qualified retrieval PBS job ID.")
+        raise StagedRunManifestError(
+            "Retry requires a fully qualified retrieval PBS job ID."
+        )
     for key in ("campaign", "source"):
         if existing.get(key) != desired.get(key):
             raise StagedRunManifestError(f"Consolidation retry {key} does not match.")
@@ -273,11 +403,12 @@ def _verify_retry(
     )
     if (
         existing_paths.get("staged_cache_root") != cache_root
-        or path.resolve() != (Path(cache_root) / MANIFEST_NAME).resolve()
+        or path.resolve()
+        != (Path(cache_root) / manifest_name(execution_context)).resolve()
     ):
         raise StagedRunManifestError("Consolidation retry staged cache does not match.")
     for payload in (existing, desired):
-        _require_production_git(payload.get("git"))
+        _require_execution_context(payload, execution_context)
     if existing["git"].get("origin_url") != desired["git"].get("origin_url"):
         raise StagedRunManifestError("Consolidation retry Git origin does not match.")
     if not any(
@@ -286,26 +417,45 @@ def _verify_retry(
         and entry.get("retrieval_job_id") == retrieval_job_id
         for entry in existing["submissions"]
     ):
-        raise StagedRunManifestError("Retry retrieval job is not recorded for this campaign.")
+        raise StagedRunManifestError(
+            "Retry retrieval job is not recorded for this campaign."
+        )
 
 
 def verify_consolidation_retry(
-    manifest_path: str | Path, payload: Mapping[str, Any], *, retrieval_job_id: str,
+    manifest_path: str | Path,
+    payload: Mapping[str, Any],
+    *,
+    retrieval_job_id: str,
+    execution_context: str = "production",
 ) -> str:
     """Check a consolidation-only submission without changing producer identity."""
     path = Path(manifest_path)
-    _verify_retry(path, _load_manifest(path), payload, retrieval_job_id)
+    _verify_retry(
+        path,
+        _load_manifest(path, execution_context=execution_context),
+        payload,
+        retrieval_job_id,
+        execution_context=execution_context,
+    )
     return str(path)
 
 
 def record_consolidation_retry(
-    manifest_path: str | Path, payload: Mapping[str, Any], *, retrieval_job_id: str,
-    consolidation_job_id: str, submission_host: str | None = None,
+    manifest_path: str | Path,
+    payload: Mapping[str, Any],
+    *,
+    retrieval_job_id: str,
+    consolidation_job_id: str,
+    submission_host: str | None = None,
     submitted_at: str | None = None,
+    execution_context: str = "production",
 ) -> str:
     """Append a retry's execution provenance, preserving the original attempt."""
     if not re.fullmatch(r"[0-9]+\.[A-Za-z0-9][A-Za-z0-9_.-]*", consolidation_job_id):
-        raise StagedRunManifestError("Retry requires a fully qualified serial PBS job ID.")
+        raise StagedRunManifestError(
+            "Retry requires a fully qualified serial PBS job ID."
+        )
     path = Path(manifest_path)
     entry = {
         "kind": "consolidation_retry",
@@ -318,15 +468,29 @@ def record_consolidation_retry(
             key: payload[key] for key in ("run_id", "git", "paths", "runtime")
         },
     }
+    if execution_context == RESEARCH_CONTEXT:
+        entry["execution"].update(
+            {
+                key: payload[key]
+                for key in ("execution_context", "research_paths", "settings_sha256")
+            }
+        )
     entry["execution"]["resources"] = payload["scheduler"]["consolidation_resources"]
     with _manifest_lock(path):
-        existing = _load_manifest(path)
-        _verify_retry(path, existing, payload, retrieval_job_id)
+        existing = _load_manifest(path, execution_context=execution_context)
+        _verify_retry(
+            path,
+            existing,
+            payload,
+            retrieval_job_id,
+            execution_context=execution_context,
+        )
         for recorded in existing["submissions"]:
             if recorded.get("consolidation_job_id") == consolidation_job_id:
                 if any(
                     recorded.get(key) != value
-                    for key, value in entry.items() if key != "submitted_at"
+                    for key, value in entry.items()
+                    if key != "submitted_at"
                 ):
                     raise StagedRunManifestError(
                         "Consolidation job already has different provenance."
@@ -340,7 +504,7 @@ def record_consolidation_retry(
 @contextmanager
 def _manifest_lock(manifest_path: Path) -> Iterator[None]:
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = manifest_path.parent / LOCK_NAME
+    lock_path = manifest_path.parent / ("." + manifest_path.stem + ".lock")
     with lock_path.open("a+b") as stream:
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
         try:
@@ -370,6 +534,8 @@ def _atomic_write_json(path: Path, payload: Mapping[str, Any]) -> None:
 def prepare_staged_run_manifest(
     manifest_path: str | Path,
     payload: Mapping[str, Any],
+    *,
+    execution_context: str = "production",
 ) -> str:
     """Atomically create a manifest or validate an identical run identity."""
     path = Path(manifest_path)
@@ -382,14 +548,19 @@ def prepare_staged_run_manifest(
         raise StagedRunManifestError(
             "Staged run manifest paths.staged_cache_root must be a string."
         )
-    expected_path = Path(cache_root) / MANIFEST_NAME
+    if desired.get("execution_context", "production") != execution_context:
+        raise StagedRunManifestError(
+            "Execution context does not match desired manifest."
+        )
+    _require_execution_context(desired, execution_context)
+    expected_path = Path(cache_root) / manifest_name(execution_context)
     if path != expected_path:
         raise StagedRunManifestError(
             f"Staged run manifest must be stored at {expected_path}, not {path}."
         )
     with _manifest_lock(path):
         if path.exists():
-            existing = _load_manifest(path)
+            existing = _load_manifest(path, execution_context=execution_context)
             if _identity(existing) != _identity(desired):
                 raise StagedRunManifestError(
                     f"Staged run manifest is bound to different production settings: {path}"
@@ -406,6 +577,7 @@ def record_staged_submission(
     consolidation_job_id: str | None = None,
     submission_host: str | None = None,
     submitted_at: str | None = None,
+    execution_context: str = "production",
 ) -> str:
     """Append or complete one idempotent OpenPBS submission record."""
     path = Path(manifest_path)
@@ -417,8 +589,9 @@ def record_staged_submission(
             consolidation_job_id, "submission.consolidation_job_id"
         )
 
+    _load_manifest(path, execution_context=execution_context)
     with _manifest_lock(path):
-        payload = _load_manifest(path)
+        payload = _load_manifest(path, execution_context=execution_context)
         submissions = payload["submissions"]
         existing = next(
             (

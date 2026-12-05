@@ -1,7 +1,8 @@
 import json
-from pathlib import Path
 import sqlite3
 import sys
+from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,8 +14,8 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from src import budget, config, grid
-from src.specs import DataSourceConfig, DomainRequest, SurfaceBehaviour
-from src_arco import cache, selection
+from src.specs import DataSourceConfig, DomainRequest, StagingSpec, SurfaceBehaviour
+from src_arco import cache, contracts
 from src_arco.campaign import Campaign, CampaignConfigError, initialize_campaign
 from src_arco.consolidation import consolidate, finalize_year_shard, year_shard_root
 from src_arco.shard_artifacts import (
@@ -112,7 +113,7 @@ def _canonical_dataset(year: int = 1940) -> xr.Dataset:
         np.datetime64(f"{year:04d}-06-02T00:00:00"),
         np.timedelta64(1, "h"),
     )
-    level = np.array([100000.0, 90000.0, 80000.0, 70000.0])
+    level = contracts.NATIVE_PRESSURE_LEVELS_PA.copy()
     lat = np.arange(0.0, 7.0)
     lon = np.arange(10.0, 17.0)
     shape_4d = (time.size, level.size, lat.size, lon.size)
@@ -148,6 +149,9 @@ def _canonical_dataset(year: int = 1940) -> xr.Dataset:
         coords={"time": time, "level": level, "lat": lat, "lon": lon},
     )
     dataset["level"].attrs["units"] = "Pa"
+    dataset["T2m"] = xr.full_like(dataset.sp, 283.0).assign_attrs(units="K")
+    dataset["u10"] = xr.full_like(dataset.sp, 2.0)
+    dataset["v10"] = xr.full_like(dataset.sp, 3.0)
     return dataset
 
 
@@ -165,6 +169,7 @@ def _write_year(
         _canonical_dataset(year),
         request,
         include_benchmark_variables=False,
+        staging_spec=campaign.staging_spec,
     )
     cache.write_tile(
         shard_root,
@@ -172,6 +177,7 @@ def _write_year(
         source_cfg,
         request,
         include_benchmark_variables=False,
+        staging_spec=campaign.staging_spec,
     )
     finalize_year_shard(
         root,
@@ -234,8 +240,12 @@ def test_campaign_initialization_rejects_legacy_cache_root(tmp_path):
         initialize_campaign(root, campaign)
 
 
-def test_consolidated_shard_preserves_dataset_and_budget_physics(tmp_path):
-    campaign = _campaign()
+@pytest.mark.parametrize("mode", ["flux-cube", "full-cube"])
+@pytest.mark.parametrize("policy", ["native-all", "integration"])
+def test_consolidated_shard_preserves_dataset_and_budget_physics(
+    tmp_path, mode, policy
+):
+    campaign = replace(_campaign(), staging_spec=StagingSpec(mode, policy))
     campaign_root = tmp_path / campaign.campaign_id
     initialize_campaign(campaign_root, campaign)
     shard_root = _write_year(campaign_root, campaign, 1940)
@@ -258,34 +268,36 @@ def test_consolidated_shard_preserves_dataset_and_budget_physics(tmp_path):
         _request(),
     )
 
-    legacy_root = tmp_path / "legacy"
+    unsharded_root = tmp_path / "unsharded"
     tile = cache.build_arco_cache_tile(
         _canonical_dataset(),
         _request(),
         include_benchmark_variables=False,
+        staging_spec=campaign.staging_spec,
     )
     cache.write_tile(
-        legacy_root,
+        unsharded_root,
         tile,
         _source_cfg(),
         _request(),
         include_benchmark_variables=False,
+        staging_spec=campaign.staging_spec,
     )
-    legacy = cache.load_cache_dataset(
-        legacy_root,
-        _staged_cfg(legacy_root),
+    unsharded = cache.load_cache_dataset(
+        unsharded_root,
+        _staged_cfg(unsharded_root),
         _request(),
     )
 
-    xrt.assert_identical(consolidated, legacy)
+    xrt.assert_identical(consolidated, unsharded)
     consolidated_budget_input = consolidated.isel(time=slice(0, 5)).load()
-    legacy_budget_input = legacy.isel(time=slice(0, 5)).load()
+    unsharded_budget_input = unsharded.isel(time=slice(0, 5)).load()
     xrt.assert_allclose(
         _budget_result(
             consolidated_budget_input,
             tmp_path / "consolidated-budget",
         ),
-        _budget_result(legacy_budget_input, tmp_path / "legacy-budget"),
+        _budget_result(unsharded_budget_input, tmp_path / "unsharded-budget"),
     )
 
 
@@ -325,7 +337,9 @@ def test_consolidation_requires_every_campaign_year(tmp_path):
     initialize_campaign(root, campaign)
     _write_year(root, campaign, 1940)
 
-    with pytest.raises(ShardValidationError, match="Missing shard directory for year=1941"):
+    with pytest.raises(
+        ShardValidationError, match="Missing shard directory for year=1941"
+    ):
         consolidate(root)
     assert not (root / "cache.sqlite").exists()
 
@@ -345,8 +359,7 @@ def test_consolidation_combines_isolated_year_folders(tmp_path):
     assert [shard["year"] for shard in summary["shards"]] == [1940, 1941]
     with sqlite3.connect(root / "cache.sqlite") as connection:
         paths = [
-            row[0]
-            for row in connection.execute("SELECT path FROM tiles ORDER BY path")
+            row[0] for row in connection.execute("SELECT path FROM tiles ORDER BY path")
         ]
     assert any(path.startswith("shards/year=1940/") for path in paths)
     assert any(path.startswith("shards/year=1941/") for path in paths)

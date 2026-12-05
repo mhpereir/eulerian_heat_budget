@@ -15,7 +15,6 @@ if PROJECT_ROOT not in sys.path:
 
 from src import cli, config
 
-
 run_budget = importlib.import_module("scripts.run_budget")
 
 
@@ -48,7 +47,9 @@ def _make_stub_domain_dataset() -> xr.Dataset:
 
 
 def _parse_local_region_args(*extra: str):
-    return cli.parse_args(["--data-source", "local_era5", "--region", "pnw_bartusek", *extra])
+    return cli.parse_args(
+        ["--data-source", "local_era5", "--region", "pnw_bartusek", *extra]
+    )
 
 
 def test_cli_runtime_flags_default_to_none():
@@ -154,7 +155,9 @@ def test_build_request_rejects_region_with_explicit_bbox_flags():
 def test_build_runtime_controls_use_config_defaults():
     args = cli.parse_args(["--data-source", "local_era5"])
 
-    diagnostic_plots, constant_temperature_test = run_budget.build_runtime_controls_from_cli(args)
+    diagnostic_plots, constant_temperature_test = (
+        run_budget.build_runtime_controls_from_cli(args)
+    )
 
     assert diagnostic_plots is config.DEFAULT_DIAGNOSTIC_PLOTS
     assert constant_temperature_test is config.DEFAULT_CONSTANT_TEMPERATURE_TEST
@@ -222,7 +225,7 @@ def test_build_data_source_requires_staged_cache_root():
         run_budget.build_data_source_from_cli(args)
 
 
-def test_staged_arco_cache_rejects_surface_variables():
+def test_staged_arco_cache_surface_gate_requires_a_mode():
     args = cli.parse_args(
         [
             "--data-source",
@@ -233,7 +236,7 @@ def test_staged_arco_cache_rejects_surface_variables():
         ]
     )
 
-    with pytest.raises(NotImplementedError, match="T2m, u10, and v10"):
+    with pytest.raises(ValueError, match="surface_variable_mode must be set"):
         run_budget.build_surface_behaviour_from_cli(args)
 
 
@@ -245,9 +248,7 @@ def test_build_dask_threaded_config_uses_defaults():
 
 
 def test_build_dask_threaded_config_reads_worker_override():
-    assert run_budget.build_dask_threaded_config(
-        env={"EHB_DASK_N_WORKERS": "2"}
-    ) == {
+    assert run_budget.build_dask_threaded_config(env={"EHB_DASK_N_WORKERS": "2"}) == {
         "scheduler": "threads",
         "num_workers": 2,
     }
@@ -256,18 +257,16 @@ def test_build_dask_threaded_config_reads_worker_override():
 @pytest.mark.parametrize("value", ["0", "-1", "many"])
 def test_build_dask_threaded_config_rejects_invalid_workers(value):
     with pytest.raises(ValueError, match="EHB_DASK_N_WORKERS"):
-        run_budget.build_dask_threaded_config(
-            env={"EHB_DASK_N_WORKERS": value}
-        )
+        run_budget.build_dask_threaded_config(env={"EHB_DASK_N_WORKERS": value})
 
 
 def test_configure_dask_runtime_sets_threaded_scheduler(monkeypatch, capsys):
     calls = []
-    monkeypatch.setattr(run_budget.dask.config, "set", lambda config: calls.append(config))
-
-    configured = run_budget.configure_dask_runtime(
-        env={"EHB_DASK_N_WORKERS": "3"}
+    monkeypatch.setattr(
+        run_budget.dask.config, "set", lambda config: calls.append(config)
     )
+
+    configured = run_budget.configure_dask_runtime(env={"EHB_DASK_N_WORKERS": "3"})
 
     assert configured == {"scheduler": "threads", "num_workers": 3}
     assert calls == [configured]
@@ -286,7 +285,9 @@ def test_cli_runtime_flags_parse_explicit_values():
         ]
     )
 
-    diagnostic_plots, constant_temperature_test = run_budget.build_runtime_controls_from_cli(args)
+    diagnostic_plots, constant_temperature_test = (
+        run_budget.build_runtime_controls_from_cli(args)
+    )
 
     assert args.diagnostic_plots is True
     assert args.constant_temperature_test is True
@@ -304,7 +305,9 @@ def test_cli_runtime_flags_parse_explicit_values():
         ]
     )
 
-    diagnostic_plots, constant_temperature_test = run_budget.build_runtime_controls_from_cli(args)
+    diagnostic_plots, constant_temperature_test = (
+        run_budget.build_runtime_controls_from_cli(args)
+    )
 
     assert args.diagnostic_plots is False
     assert args.constant_temperature_test is False
@@ -346,7 +349,9 @@ def test_build_production_options_requires_manifest_year_bounds():
         ]
     )
 
-    with pytest.raises(ValueError, match="requires --production-start-year and --production-end-year"):
+    with pytest.raises(
+        ValueError, match="requires --production-start-year and --production-end-year"
+    ):
         run_budget.build_production_options_from_cli(args)
 
 
@@ -422,12 +427,16 @@ def test_main_default_run_skips_plots_and_constant_temperature(monkeypatch):
     monkeypatch.setattr(
         run_budget.budget,
         "calculate_budget",
-        lambda *args, **kwargs: calculate_calls.append(kwargs) or _make_stub_budget_result(),
+        lambda *args, **kwargs: (
+            calculate_calls.append(kwargs) or _make_stub_budget_result()
+        ),
     )
     monkeypatch.setattr(
         run_budget.run_outputs,
         "write_budget_result",
-        lambda ds_budget, output_path, overwrite=False: written_outputs.append((output_path, overwrite)) or str(output_path),
+        lambda ds_budget, output_path, overwrite=False: (
+            written_outputs.append((output_path, overwrite)) or str(output_path)
+        ),
     )
     _patch_plot_recorders(monkeypatch, plot_calls)
 
@@ -449,14 +458,16 @@ def test_main_ad_hoc_run_prefers_cli_output_root(monkeypatch):
     monkeypatch.setattr(
         run_budget.run_outputs,
         "prepare_run_paths",
-        lambda output_root: output_roots.append(output_root)
-        or run_budget.run_outputs.RunPaths(
-            run_id="test-run",
-            run_root="/tmp/test-run",
-            plot_dir="/tmp/test-plots",
-            metadata_path="/tmp/test-run/run_info.json",
-            output_path="/tmp/test-run/heat_budget.nc",
-            constant_t_output_path="/tmp/test-run/heat_budget_constant_T.nc",
+        lambda output_root: (
+            output_roots.append(output_root)
+            or run_budget.run_outputs.RunPaths(
+                run_id="test-run",
+                run_root="/tmp/test-run",
+                plot_dir="/tmp/test-plots",
+                metadata_path="/tmp/test-run/run_info.json",
+                output_path="/tmp/test-run/heat_budget.nc",
+                constant_t_output_path="/tmp/test-run/heat_budget_constant_T.nc",
+            )
         ),
     )
     monkeypatch.setattr(
@@ -484,14 +495,16 @@ def test_main_ad_hoc_run_uses_environment_output_root(monkeypatch):
     monkeypatch.setattr(
         run_budget.run_outputs,
         "prepare_run_paths",
-        lambda output_root: output_roots.append(output_root)
-        or run_budget.run_outputs.RunPaths(
-            run_id="test-run",
-            run_root="/tmp/test-run",
-            plot_dir="/tmp/test-plots",
-            metadata_path="/tmp/test-run/run_info.json",
-            output_path="/tmp/test-run/heat_budget.nc",
-            constant_t_output_path="/tmp/test-run/heat_budget_constant_T.nc",
+        lambda output_root: (
+            output_roots.append(output_root)
+            or run_budget.run_outputs.RunPaths(
+                run_id="test-run",
+                run_root="/tmp/test-run",
+                plot_dir="/tmp/test-plots",
+                metadata_path="/tmp/test-run/run_info.json",
+                output_path="/tmp/test-run/heat_budget.nc",
+                constant_t_output_path="/tmp/test-run/heat_budget_constant_T.nc",
+            )
         ),
     )
     monkeypatch.setattr(
@@ -519,14 +532,22 @@ def test_main_ad_hoc_write_netcdf_writes_primary_result(monkeypatch):
     monkeypatch.setattr(
         run_budget.run_outputs,
         "require_output_path",
-        lambda output_path, overwrite=False: validated_outputs.append((output_path, overwrite)) or str(output_path),
+        lambda output_path, overwrite=False: (
+            validated_outputs.append((output_path, overwrite)) or str(output_path)
+        ),
     )
     monkeypatch.setattr(
         run_budget.run_outputs,
         "write_budget_result",
-        lambda ds_budget, output_path, overwrite=False: written_outputs.append((output_path, overwrite)) or str(output_path),
+        lambda ds_budget, output_path, overwrite=False: (
+            written_outputs.append((output_path, overwrite)) or str(output_path)
+        ),
     )
-    monkeypatch.setattr(run_budget.budget, "calculate_budget", lambda *args, **kwargs: _make_stub_budget_result())
+    monkeypatch.setattr(
+        run_budget.budget,
+        "calculate_budget",
+        lambda *args, **kwargs: _make_stub_budget_result(),
+    )
     _patch_plot_recorders(monkeypatch, [])
 
     run_budget.main()
@@ -541,12 +562,16 @@ def test_main_ad_hoc_write_netcdf_fails_on_collision_before_loading_data(monkeyp
     monkeypatch.setattr(
         run_budget.run_outputs,
         "require_output_path",
-        lambda output_path, overwrite=False: (_ for _ in ()).throw(FileExistsError(output_path)),
+        lambda output_path, overwrite=False: (_ for _ in ()).throw(
+            FileExistsError(output_path)
+        ),
     )
     monkeypatch.setattr(
         run_budget.io,
         "load_dataset",
-        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("load_dataset should not be called")),
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("load_dataset should not be called")
+        ),
     )
 
     with pytest.raises(FileExistsError, match="heat_budget.nc"):
@@ -556,7 +581,9 @@ def test_main_ad_hoc_write_netcdf_fails_on_collision_before_loading_data(monkeyp
 def test_main_ad_hoc_write_netcdf_writes_constant_temperature_result(monkeypatch):
     _configure_main_stubs(
         monkeypatch,
-        _parse_local_region_args("--write-netcdf", "--constant-temperature-test", "--overwrite-output"),
+        _parse_local_region_args(
+            "--write-netcdf", "--constant-temperature-test", "--overwrite-output"
+        ),
     )
 
     validated_outputs = []
@@ -565,14 +592,22 @@ def test_main_ad_hoc_write_netcdf_writes_constant_temperature_result(monkeypatch
     monkeypatch.setattr(
         run_budget.run_outputs,
         "require_output_path",
-        lambda output_path, overwrite=False: validated_outputs.append((output_path, overwrite)) or str(output_path),
+        lambda output_path, overwrite=False: (
+            validated_outputs.append((output_path, overwrite)) or str(output_path)
+        ),
     )
     monkeypatch.setattr(
         run_budget.run_outputs,
         "write_budget_result",
-        lambda ds_budget, output_path, overwrite=False: written_outputs.append((output_path, overwrite)) or str(output_path),
+        lambda ds_budget, output_path, overwrite=False: (
+            written_outputs.append((output_path, overwrite)) or str(output_path)
+        ),
     )
-    monkeypatch.setattr(run_budget.budget, "calculate_budget", lambda *args, **kwargs: _make_stub_budget_result())
+    monkeypatch.setattr(
+        run_budget.budget,
+        "calculate_budget",
+        lambda *args, **kwargs: _make_stub_budget_result(),
+    )
     _patch_plot_recorders(monkeypatch, [])
 
     run_budget.main()
@@ -599,7 +634,9 @@ def test_main_with_diagnostic_plots_restores_main_plot_generation(monkeypatch):
     monkeypatch.setattr(
         run_budget.budget,
         "calculate_budget",
-        lambda *args, **kwargs: calculate_calls.append(kwargs) or _make_stub_budget_result(),
+        lambda *args, **kwargs: (
+            calculate_calls.append(kwargs) or _make_stub_budget_result()
+        ),
     )
     _patch_plot_recorders(monkeypatch, plot_calls)
 
@@ -616,7 +653,9 @@ def test_main_with_diagnostic_plots_restores_main_plot_generation(monkeypatch):
     ]
 
 
-def test_main_with_constant_temperature_test_runs_second_budget_without_plots(monkeypatch):
+def test_main_with_constant_temperature_test_runs_second_budget_without_plots(
+    monkeypatch,
+):
     _configure_main_stubs(
         monkeypatch,
         _parse_local_region_args("--constant-temperature-test"),
@@ -629,10 +668,16 @@ def test_main_with_constant_temperature_test_runs_second_budget_without_plots(mo
     monkeypatch.setattr(
         run_budget.budget,
         "calculate_budget",
-        lambda *args, **kwargs: calculate_calls.append(kwargs) or _make_stub_budget_result(),
+        lambda *args, **kwargs: (
+            calculate_calls.append(kwargs) or _make_stub_budget_result()
+        ),
     )
     _patch_plot_recorders(monkeypatch, plot_calls)
-    monkeypatch.setattr(run_budget.os, "makedirs", lambda path, exist_ok=False: makedirs_calls.append((path, exist_ok)))
+    monkeypatch.setattr(
+        run_budget.os,
+        "makedirs",
+        lambda path, exist_ok=False: makedirs_calls.append((path, exist_ok)),
+    )
 
     run_budget.main()
 
@@ -669,10 +714,16 @@ def test_main_with_both_flags_restores_current_behavior(monkeypatch):
     monkeypatch.setattr(
         run_budget.budget,
         "calculate_budget",
-        lambda *args, **kwargs: calculate_calls.append(kwargs) or _make_stub_budget_result(),
+        lambda *args, **kwargs: (
+            calculate_calls.append(kwargs) or _make_stub_budget_result()
+        ),
     )
     _patch_plot_recorders(monkeypatch, plot_calls)
-    monkeypatch.setattr(run_budget.os, "makedirs", lambda path, exist_ok=False: makedirs_calls.append((path, exist_ok)))
+    monkeypatch.setattr(
+        run_budget.os,
+        "makedirs",
+        lambda path, exist_ok=False: makedirs_calls.append((path, exist_ok)),
+    )
 
     run_budget.main()
 
@@ -718,12 +769,16 @@ def test_main_init_production_manifest_exits_before_loading_data(monkeypatch, tm
     monkeypatch.setattr(
         run_budget.io,
         "load_dataset",
-        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("load_dataset should not be called")),
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("load_dataset should not be called")
+        ),
     )
     monkeypatch.setattr(
         run_budget.run_outputs,
         "write_production_manifest",
-        lambda *args, **kwargs: manifest_calls.append(kwargs) or str(production_dir / "production_run.json"),
+        lambda *args, **kwargs: (
+            manifest_calls.append(kwargs) or str(production_dir / "production_run.json")
+        ),
     )
 
     run_budget.main()
@@ -733,9 +788,13 @@ def test_main_init_production_manifest_exits_before_loading_data(monkeypatch, tm
     assert manifest_calls[0]["production_end_year"] == 2025
 
 
-def test_main_production_yearly_run_writes_single_output_without_run_info(monkeypatch, tmp_path):
+def test_main_production_yearly_run_writes_single_output_without_run_info(
+    monkeypatch, tmp_path
+):
     production_dir = tmp_path / "production"
-    production_paths = run_budget.run_outputs.prepare_production_paths(str(production_dir), year=1940)
+    production_paths = run_budget.run_outputs.prepare_production_paths(
+        str(production_dir), year=1940
+    )
     Path(production_paths.manifest_path).write_text("{}\n")
 
     _configure_core_stubs(
@@ -763,17 +822,23 @@ def test_main_production_yearly_run_writes_single_output_without_run_info(monkey
     monkeypatch.setattr(
         run_budget.budget,
         "calculate_budget",
-        lambda *args, **kwargs: calculate_calls.append(kwargs) or _make_stub_budget_result(),
+        lambda *args, **kwargs: (
+            calculate_calls.append(kwargs) or _make_stub_budget_result()
+        ),
     )
     monkeypatch.setattr(
         run_budget.run_outputs,
         "write_budget_result",
-        lambda ds_budget, output_path, overwrite=False: written_outputs.append((output_path, overwrite)) or str(output_path),
+        lambda ds_budget, output_path, overwrite=False: (
+            written_outputs.append((output_path, overwrite)) or str(output_path)
+        ),
     )
     monkeypatch.setattr(
         run_budget.run_outputs,
         "write_run_info",
-        lambda *args, **kwargs: run_info_calls.append((args, kwargs)) or "/tmp/unused.json",
+        lambda *args, **kwargs: (
+            run_info_calls.append((args, kwargs)) or "/tmp/unused.json"
+        ),
     )
     _patch_plot_recorders(monkeypatch, [])
 
@@ -782,7 +847,9 @@ def test_main_production_yearly_run_writes_single_output_without_run_info(monkey
     assert len(calculate_calls) == 1
     assert calculate_calls[0]["plot_dir"] == str(production_dir / "plots" / "1940")
     assert calculate_calls[0]["benchmark_ds"] is None
-    assert written_outputs == [(str(production_dir / "annual" / "heat_budget_1940.nc"), False)]
+    assert written_outputs == [
+        (str(production_dir / "annual" / "heat_budget_1940.nc"), False)
+    ]
     assert run_info_calls == []
 
 
@@ -809,7 +876,9 @@ def test_main_production_mode_fails_when_manifest_is_missing(monkeypatch, tmp_pa
     monkeypatch.setattr(
         run_budget.io,
         "load_dataset",
-        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("load_dataset should not be called")),
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("load_dataset should not be called")
+        ),
     )
 
     with pytest.raises(FileNotFoundError, match="Production manifest not found"):
@@ -818,7 +887,9 @@ def test_main_production_mode_fails_when_manifest_is_missing(monkeypatch, tmp_pa
 
 def test_main_production_plots_use_year_specific_directory(monkeypatch, tmp_path):
     production_dir = tmp_path / "production"
-    production_paths = run_budget.run_outputs.prepare_production_paths(str(production_dir), year=1940)
+    production_paths = run_budget.run_outputs.prepare_production_paths(
+        str(production_dir), year=1940
+    )
     Path(production_paths.manifest_path).write_text("{}\n")
 
     _configure_core_stubs(
@@ -846,7 +917,9 @@ def test_main_production_plots_use_year_specific_directory(monkeypatch, tmp_path
     monkeypatch.setattr(
         run_budget.budget,
         "calculate_budget",
-        lambda *args, **kwargs: calculate_calls.append(kwargs) or _make_stub_budget_result(),
+        lambda *args, **kwargs: (
+            calculate_calls.append(kwargs) or _make_stub_budget_result()
+        ),
     )
     monkeypatch.setattr(
         run_budget.run_outputs,
@@ -878,12 +951,16 @@ def test_main_arco_run_skips_benchmark_load_without_flag(monkeypatch):
     monkeypatch.setattr(
         run_budget.io,
         "load_arco_benchmark_fluxes",
-        lambda *args, **kwargs: benchmark_load_calls.append((args, kwargs)) or xr.Dataset(),
+        lambda *args, **kwargs: (
+            benchmark_load_calls.append((args, kwargs)) or xr.Dataset()
+        ),
     )
     monkeypatch.setattr(
         run_budget.budget,
         "calculate_budget",
-        lambda *args, **kwargs: calculate_calls.append(kwargs) or _make_stub_budget_result(),
+        lambda *args, **kwargs: (
+            calculate_calls.append(kwargs) or _make_stub_budget_result()
+        ),
     )
     _patch_plot_recorders(monkeypatch, [])
 
@@ -918,12 +995,16 @@ def test_main_arco_run_loads_benchmark_with_flag(monkeypatch):
     monkeypatch.setattr(
         run_budget.io,
         "load_arco_benchmark_fluxes",
-        lambda *args, **kwargs: benchmark_load_calls.append((args, kwargs)) or benchmark_ds,
+        lambda *args, **kwargs: (
+            benchmark_load_calls.append((args, kwargs)) or benchmark_ds
+        ),
     )
     monkeypatch.setattr(
         run_budget.budget,
         "calculate_budget",
-        lambda *args, **kwargs: calculate_calls.append(kwargs) or _make_stub_budget_result(),
+        lambda *args, **kwargs: (
+            calculate_calls.append(kwargs) or _make_stub_budget_result()
+        ),
     )
     _patch_plot_recorders(monkeypatch, [])
 
@@ -991,12 +1072,16 @@ def test_main_staged_cache_loads_local_benchmark_with_flag(monkeypatch):
     monkeypatch.setattr(
         run_budget.io,
         "load_staged_arco_benchmark_fluxes",
-        lambda *args, **kwargs: benchmark_load_calls.append((args, kwargs)) or benchmark_ds,
+        lambda *args, **kwargs: (
+            benchmark_load_calls.append((args, kwargs)) or benchmark_ds
+        ),
     )
     monkeypatch.setattr(
         run_budget.budget,
         "calculate_budget",
-        lambda *args, **kwargs: calculate_calls.append(kwargs) or _make_stub_budget_result(),
+        lambda *args, **kwargs: (
+            calculate_calls.append(kwargs) or _make_stub_budget_result()
+        ),
     )
     _patch_plot_recorders(monkeypatch, [])
 
@@ -1011,7 +1096,9 @@ def test_single_run_schedulers_share_cli_settings():
     scheduler_dir = Path(PROJECT_ROOT) / "schedulers"
     settings = (scheduler_dir / "single_run_cli_settings").read_text()
     run_scheduler = (scheduler_dir / "schedule_run_budget.sh").read_text()
-    retrieval_scheduler = (scheduler_dir / "schedule_staged_arco_retrieval.sh").read_text()
+    retrieval_scheduler = (
+        scheduler_dir / "schedule_staged_arco_retrieval.sh"
+    ).read_text()
     graph_smoke_scheduler = (
         scheduler_dir / "schedule_staged_wall_graph_smoke.sh"
     ).read_text()
@@ -1022,18 +1109,43 @@ def test_single_run_schedulers_share_cli_settings():
     assert "TIME_START=" in settings
     assert "ehb_build_run_budget_args" in settings
     assert "ehb_build_staged_arco_retrieval_args" in settings
-    assert "PROJECT_ROOT=\"${PROJECT_ROOT:?PROJECT_ROOT must be supplied" in run_scheduler
-    assert "PROJECT_ROOT=\"${PROJECT_ROOT:?PROJECT_ROOT must be supplied" in retrieval_scheduler
-    assert "EXPECTED_COMMIT=\"${EXPECTED_COMMIT:?EXPECTED_COMMIT must be supplied" in run_scheduler
-    assert "EXPECTED_COMMIT=\"${EXPECTED_COMMIT:?EXPECTED_COMMIT must be supplied" in retrieval_scheduler
-    assert "PBS_WORKDIR=\"${PBS_O_WORKDIR:?PBS_O_WORKDIR is not set}\"" in run_scheduler
-    assert "PBS_WORKDIR=\"${PBS_O_WORKDIR:?PBS_O_WORKDIR is not set}\"" in retrieval_scheduler
-    assert "SCHEDULER_DIR=\"${SCHEDULER_DIR:-${PROJECT_ROOT}/schedulers}\"" in run_scheduler
-    assert "SCHEDULER_DIR=\"${SCHEDULER_DIR:-${PROJECT_ROOT}/schedulers}\"" in retrieval_scheduler
-    assert "SETTINGS_FILE=\"${SINGLE_RUN_CLI_SETTINGS:-${SCHEDULER_DIR}/single_run_cli_settings}\"" in run_scheduler
-    assert "SETTINGS_FILE=\"${SINGLE_RUN_CLI_SETTINGS:-${SCHEDULER_DIR}/single_run_cli_settings}\"" in retrieval_scheduler
-    assert "source \"${SETTINGS_FILE}\"" in run_scheduler
-    assert "source \"${SETTINGS_FILE}\"" in retrieval_scheduler
+    assert (
+        'PROJECT_ROOT="${PROJECT_ROOT:?PROJECT_ROOT must be supplied' in run_scheduler
+    )
+    assert (
+        'PROJECT_ROOT="${PROJECT_ROOT:?PROJECT_ROOT must be supplied'
+        in retrieval_scheduler
+    )
+    assert (
+        'EXPECTED_COMMIT="${EXPECTED_COMMIT:?EXPECTED_COMMIT must be supplied'
+        in run_scheduler
+    )
+    assert (
+        'EXPECTED_COMMIT="${EXPECTED_COMMIT:?EXPECTED_COMMIT must be supplied'
+        in retrieval_scheduler
+    )
+    assert 'PBS_WORKDIR="${PBS_O_WORKDIR:?PBS_O_WORKDIR is not set}"' in run_scheduler
+    assert (
+        'PBS_WORKDIR="${PBS_O_WORKDIR:?PBS_O_WORKDIR is not set}"'
+        in retrieval_scheduler
+    )
+    assert (
+        'SCHEDULER_DIR="${SCHEDULER_DIR:-${PROJECT_ROOT}/schedulers}"' in run_scheduler
+    )
+    assert (
+        'SCHEDULER_DIR="${SCHEDULER_DIR:-${PROJECT_ROOT}/schedulers}"'
+        in retrieval_scheduler
+    )
+    assert (
+        'SETTINGS_FILE="${SINGLE_RUN_CLI_SETTINGS:-${SCHEDULER_DIR}/single_run_cli_settings}"'
+        in run_scheduler
+    )
+    assert (
+        'SETTINGS_FILE="${SINGLE_RUN_CLI_SETTINGS:-${SCHEDULER_DIR}/single_run_cli_settings}"'
+        in retrieval_scheduler
+    )
+    assert 'source "${SETTINGS_FILE}"' in run_scheduler
+    assert 'source "${SETTINGS_FILE}"' in retrieval_scheduler
     assert "BASH_SOURCE" not in run_scheduler
     assert "BASH_SOURCE" not in retrieval_scheduler
     assert "#PBS -o " not in run_scheduler
@@ -1041,39 +1153,44 @@ def test_single_run_schedulers_share_cli_settings():
     assert "#PBS -l select=1:ncpus=8:mem=8gb" in retrieval_scheduler
     assert "#PBS -l walltime=48:00:00" in run_scheduler
     assert "#PBS -l walltime=48:00:00" in retrieval_scheduler
-    assert "export EHB_DASK_N_WORKERS=\"${EHB_DASK_N_WORKERS:-4}\"" in run_scheduler
+    assert 'export EHB_DASK_N_WORKERS="${EHB_DASK_N_WORKERS:-4}"' in run_scheduler
     assert "dask: threaded scheduler, workers=${EHB_DASK_N_WORKERS}" in run_scheduler
     assert "tests/test_plot_diagnostics.py" in graph_smoke_scheduler
     assert "empty_quantile_bins" in graph_smoke_scheduler
-    assert "export PYTHONUNBUFFERED=\"${PYTHONUNBUFFERED:-1}\"" in retrieval_scheduler
+    assert 'export PYTHONUNBUFFERED="${PYTHONUNBUFFERED:-1}"' in retrieval_scheduler
     assert "/dev/null" not in run_scheduler
     assert "/dev/null" not in retrieval_scheduler
     assert run_scheduler.index("exec > >(tee -a") < run_scheduler.index(
-        "source \"${SETTINGS_FILE}\""
+        'source "${SETTINGS_FILE}"'
     )
     assert retrieval_scheduler.index("exec > >(tee -a") < retrieval_scheduler.index(
-        "source \"${SETTINGS_FILE}\""
+        'source "${SETTINGS_FILE}"'
     )
-    assert "\"${SCRIPT_DIR}/run_budget.py\" \"${RUN_ARGS[@]}\"" in run_scheduler
+    assert '"${SCRIPT_DIR}/run_budget.py" "${RUN_ARGS[@]}"' in run_scheduler
     assert (
-        "\"${SCRIPT_DIR}/staged_arco_retrieval.py\" \"${RETRIEVAL_ARGS[@]}\""
+        '"${SCRIPT_DIR}/staged_arco_retrieval.py" "${RETRIEVAL_ARGS[@]}"'
         in retrieval_scheduler
     )
-    assert "--stage-time-chunk \"${STAGED_ARCO_TIME_CHUNK}\"" in settings
-    assert "--stage-attempt-timeout-seconds \"${STAGED_ARCO_ATTEMPT_TIMEOUT_SECONDS}\"" in settings
+    assert '--stage-time-chunk "${STAGED_ARCO_TIME_CHUNK}"' in settings
+    assert (
+        '--stage-attempt-timeout-seconds "${STAGED_ARCO_ATTEMPT_TIMEOUT_SECONDS}"'
+        in settings
+    )
 
 
 def test_pbs_production_scheduler_uses_cli_settings(tmp_path):
     scheduler_dir = Path(PROJECT_ROOT) / "schedulers"
     settings = (scheduler_dir / "production_run_cli_settings.sh").read_text()
-    production_scheduler = (scheduler_dir / "schedule_run_budget_production.sh").read_text()
-    staging_scheduler = (scheduler_dir / "schedule_staged_arco_retrieval_production.sh").read_text()
+    production_scheduler = (
+        scheduler_dir / "schedule_run_budget_production.sh"
+    ).read_text()
+    staging_scheduler = (
+        scheduler_dir / "schedule_staged_arco_retrieval_production.sh"
+    ).read_text()
     consolidation_scheduler = (
         scheduler_dir / "schedule_consolidate_staged_arco_cache.sh"
     ).read_text()
-    submission_script = (
-        scheduler_dir / "submit_staged_arco_production.sh"
-    ).read_text()
+    submission_script = (scheduler_dir / "submit_staged_arco_production.sh").read_text()
     run_submission_script = (
         scheduler_dir / "submit_run_budget_production.sh"
     ).read_text()
@@ -1107,38 +1224,51 @@ def test_pbs_production_scheduler_uses_cli_settings(tmp_path):
     assert "refs/heads/production_development_staged" in settings
     assert "schedule_run_budget_production.sh" in settings
     assert "schedule_staged_arco_retrieval_production.sh" in settings
-    assert "SETTINGS_FILE=\"${PRODUCTION_RUN_CLI_SETTINGS:-${SCHEDULER_DIR}/production_run_cli_settings.sh}\"" in production_scheduler
-    assert "SETTINGS_FILE=\"${PRODUCTION_RUN_CLI_SETTINGS:-${SCHEDULER_DIR}/production_run_cli_settings.sh}\"" in staging_scheduler
-    assert "source \"${SETTINGS_FILE}\"" in production_scheduler
-    assert "source \"${SETTINGS_FILE}\"" in staging_scheduler
+    assert (
+        'SETTINGS_FILE="${PRODUCTION_RUN_CLI_SETTINGS:-${SCHEDULER_DIR}/production_run_cli_settings.sh}"'
+        in production_scheduler
+    )
+    assert (
+        'SETTINGS_FILE="${PRODUCTION_RUN_CLI_SETTINGS:-${SCHEDULER_DIR}/production_run_cli_settings.sh}"'
+        in staging_scheduler
+    )
+    assert 'source "${SETTINGS_FILE}"' in production_scheduler
+    assert 'source "${SETTINGS_FILE}"' in staging_scheduler
     assert "ehb_verify_runtime_checkout" in production_scheduler
     assert "ehb_require_external_production_paths" in production_scheduler
     assert (
-        "export EHB_DASK_N_WORKERS=\"${EHB_DASK_N_WORKERS:-4}\""
-        in production_scheduler
+        'export EHB_DASK_N_WORKERS="${EHB_DASK_N_WORKERS:-4}"' in production_scheduler
     )
     assert (
         "dask: threaded scheduler, workers=${EHB_DASK_N_WORKERS}"
         in production_scheduler
     )
-    assert "export PYTHONUNBUFFERED=\"${PYTHONUNBUFFERED:-1}\"" in staging_scheduler
+    assert 'export PYTHONUNBUFFERED="${PYTHONUNBUFFERED:-1}"' in staging_scheduler
     assert "#PBS -l select=1:ncpus=8:mem=8gb" in staging_scheduler
     assert "#PBS -l walltime=48:00:00" in staging_scheduler
     assert "#PBS -l walltime=02:00:00" in production_scheduler
     assert "#PBS -o /dev/null" not in production_scheduler
-    assert "ehb_build_production_run_budget_args COMMON_RUN_ARGS" in production_scheduler
+    assert (
+        "ehb_build_production_run_budget_args COMMON_RUN_ARGS" in production_scheduler
+    )
     assert "TASK_INDEX=$(ehb_resolve_yearly_task_index)" in production_scheduler
-    assert "ehb_production_year_for_task \"${TASK_INDEX}\"" in production_scheduler
-    assert "ehb_year_is_complete \"${YEAR}\"" in production_scheduler
-    assert "ehb_build_production_time_window \"${YEAR}\" TIME_START TIME_END" in production_scheduler
+    assert 'ehb_production_year_for_task "${TASK_INDEX}"' in production_scheduler
+    assert 'ehb_year_is_complete "${YEAR}"' in production_scheduler
+    assert (
+        'ehb_build_production_time_window "${YEAR}" TIME_START TIME_END'
+        in production_scheduler
+    )
     assert "TASK_INDEX=$(ehb_resolve_yearly_task_index)" in staging_scheduler
-    assert "ehb_production_year_for_task \"${TASK_INDEX}\"" in staging_scheduler
-    assert "ehb_build_production_time_window \"${YEAR}\" TIME_START TIME_END" in staging_scheduler
-    assert "YEAR_CACHE_ROOT=$(ehb_year_shard_root \"${YEAR}\")" in staging_scheduler
-    assert "\"${YEAR_CACHE_ROOT}\"" in staging_scheduler
-    assert "staged_arco_campaign.py \"${CAMPAIGN_ARGS[@]}\"" in staging_scheduler
+    assert 'ehb_production_year_for_task "${TASK_INDEX}"' in staging_scheduler
+    assert (
+        'ehb_build_production_time_window "${YEAR}" TIME_START TIME_END'
+        in staging_scheduler
+    )
+    assert 'YEAR_CACHE_ROOT=$(ehb_year_shard_root "${YEAR}")' in staging_scheduler
+    assert '"${YEAR_CACHE_ROOT}"' in staging_scheduler
+    assert 'staged_arco_campaign.py "${CAMPAIGN_ARGS[@]}"' in staging_scheduler
     assert "staged_arco_campaign.py finalize-year" in staging_scheduler
-    assert "staged_arco_retrieval.py \"${RETRIEVAL_ARGS[@]}\"" in staging_scheduler
+    assert 'staged_arco_retrieval.py "${RETRIEVAL_ARGS[@]}"' in staging_scheduler
     assert "#PBS -l select=1:ncpus=1:mem=4gb" in consolidation_scheduler
     assert "consolidate_staged_arco_cache.py" in consolidation_scheduler
     assert "depend=afterok:${RETRIEVAL_JOB_ID}" in submission_script
@@ -1252,6 +1382,7 @@ printf 'CAMPAIGN_ARGS=%s\n' "${CAMPAIGN_ARGS[*]}"
         env=env,
         text=True,
         capture_output=True,
+        check=False,
     )
     assert incomplete.returncode != 0
     assert "staged campaign is not consolidated" in incomplete.stderr
@@ -1312,6 +1443,7 @@ printf 'OUTPUT=%s\n' "$(ehb_yearly_output_path 1940)"
         env=env,
         text=True,
         capture_output=True,
+        check=False,
     )
     assert invalid.returncode != 0
     assert "disagree" in invalid.stderr
@@ -1414,6 +1546,7 @@ def test_venus_production_preflight_rejects_non_authoritative_checkout(
         env=env,
         text=True,
         capture_output=True,
+        check=False,
     )
 
     assert result.returncode != 0
@@ -1469,6 +1602,7 @@ esac
         env=env,
         text=True,
         capture_output=True,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
 
@@ -1505,9 +1639,12 @@ esac
 
 
 @pytest.mark.parametrize(
-    "mutation", ["", "missing_job", "unknown_job", "campaign", "walltime", "zero_time", "mode"],
+    "mutation",
+    ["", "missing_job", "unknown_job", "campaign", "walltime", "zero_time", "mode"],
 )
-def test_consolidation_only_submission_preserves_shards_and_chains_budget(tmp_path, mutation):
+def test_consolidation_only_submission_preserves_shards_and_chains_budget(
+    tmp_path, mutation
+):
     scheduler_dir = Path(PROJECT_ROOT) / "schedulers"
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
@@ -1521,7 +1658,8 @@ case "$*" in
   *schedule_consolidate_staged_arco_cache.sh) echo "${FAKE_CONSOLIDATION_ID:-101.venus}" ;;
   *) echo '103[].venus' ;;
 esac
-""", encoding="utf-8",
+""",
+        encoding="utf-8",
     )
     fake_qsub.chmod(0o755)
     workspace_root = tmp_path / "workspace"
@@ -1536,11 +1674,17 @@ esac
         "SCHEDULER_DIR": str(scheduler_dir),
         "SCRIPT_DIR": str(Path(PROJECT_ROOT) / "scripts"),
         "PYTHON_EXECUTABLE": sys.executable,
-        "QSUB_BIN": str(fake_qsub), "QSUB_LOG": str(qsub_log),
-        "START_YEAR": "1940", "END_YEAR": "1941",
-        "CAMPAIGN_ID": "pnw-retry", "REGION": "pnw_bartusek",
-        "ZG_BOTTOM": "pressure_level", "ZG_BOTTOM_PA": "70000", "ZG_TOP_PA": "50000",
-        "ALLOW_BOTTOM_OVERFLOW": "0", "ENABLE_BENCHMARK_VARIABLES": "0",
+        "QSUB_BIN": str(fake_qsub),
+        "QSUB_LOG": str(qsub_log),
+        "START_YEAR": "1940",
+        "END_YEAR": "1941",
+        "CAMPAIGN_ID": "pnw-retry",
+        "REGION": "pnw_bartusek",
+        "ZG_BOTTOM": "pressure_level",
+        "ZG_BOTTOM_PA": "70000",
+        "ZG_TOP_PA": "50000",
+        "ALLOW_BOTTOM_OVERFLOW": "0",
+        "ENABLE_BENCHMARK_VARIABLES": "0",
     }
     wrapper = ["bash", str(scheduler_dir / "submit_staged_arco_production.sh")]
     subprocess.run(wrapper, env=env, capture_output=True, text=True, check=True)
@@ -1550,11 +1694,17 @@ esac
     shard = cache_root / "shards/year=1940/preserved.fixture"
     shard.parent.mkdir(parents=True)
     shard.write_bytes(b"do not modify yearly shards")
-    env.update({
-        "CONSOLIDATION_ONLY": "1", "RETRIEVAL_JOB_ID": "100[].venus",
-        "CONSOLIDATION_WALLTIME": "24:00:00", "FAKE_CONSOLIDATION_ID": "102.venus",
-        "FAKE_HEAD": "1" * 40, "FAKE_REMOTE_HEAD": "1" * 40, "RUN_ID": "pnw-retry-new",
-    })
+    env.update(
+        {
+            "CONSOLIDATION_ONLY": "1",
+            "RETRIEVAL_JOB_ID": "100[].venus",
+            "CONSOLIDATION_WALLTIME": "24:00:00",
+            "FAKE_CONSOLIDATION_ID": "102.venus",
+            "FAKE_HEAD": "1" * 40,
+            "FAKE_REMOTE_HEAD": "1" * 40,
+            "RUN_ID": "pnw-retry-new",
+        }
+    )
     if mutation == "missing_job":
         env.pop("RETRIEVAL_JOB_ID")
     elif mutation == "unknown_job":
@@ -1567,7 +1717,9 @@ esac
         env["CONSOLIDATION_WALLTIME"] = "00:00:00"
     elif mutation == "mode":
         env["CONSOLIDATION_ONLY"] = "yes"
-    result = subprocess.run(wrapper, env=env, capture_output=True, text=True)
+    result = subprocess.run(
+        wrapper, env=env, capture_output=True, text=True, check=False
+    )
     submitted = qsub_log.read_text().splitlines()
     assert shard.read_bytes() == b"do not modify yearly shards"
     recorded = json.loads(path.read_text())
@@ -1588,7 +1740,10 @@ esac
     env["RUN_BUDGET_AFTEROK_JOB_ID"] = "102.venus"
     result = subprocess.run(
         ["bash", str(scheduler_dir / "submit_run_budget_production.sh")],
-        env=env, capture_output=True, text=True,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     submitted = qsub_log.read_text().splitlines()
@@ -1648,6 +1803,7 @@ esac
         env=env,
         text=True,
         capture_output=True,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
 
@@ -1869,18 +2025,26 @@ esac
     }
     subprocess.run(
         ["bash", str(scheduler_dir / "submit_staged_arco_production.sh")],
-        env=env, capture_output=True, text=True, check=True,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     env["RUN_BUDGET_AFTEROK_JOB_ID"] = dependency
     result = subprocess.run(
         ["bash", str(scheduler_dir / "submit_run_budget_production.sh")],
-        env=env, capture_output=True, text=True, check=False,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     submitted = qsub_log.read_text().splitlines()
     if dependency != "101.venus":
         assert result.returncode != 0
         assert len(submitted) == 2
-        expected = "not consolidated" if not dependency else "not a recorded consolidation"
+        expected = (
+            "not consolidated" if not dependency else "not a recorded consolidation"
+        )
         assert expected in result.stderr
         return
     assert result.returncode == 0, result.stderr
@@ -1892,9 +2056,18 @@ esac
 
     # Queuing behind a dependency does not relax the compute-time cache gate.
     runtime = subprocess.run(
-        ["bash", "-c", 'source "$SCHEDULER_DIR/production_run_cli_settings.sh"; '
-         'args=(); ehb_build_production_run_budget_args args'],
-        env=env, capture_output=True, text=True, check=False,
+        [
+            "bash",
+            "-c",
+            (
+                'source "$SCHEDULER_DIR/production_run_cli_settings.sh"; '
+                "args=(); ehb_build_production_run_budget_args args"
+            ),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert runtime.returncode != 0
     assert "not consolidated" in runtime.stderr
@@ -1923,7 +2096,11 @@ def _configure_main_stubs(monkeypatch, args):
             dirty=False,
         ),
     )
-    monkeypatch.setattr(run_budget.run_outputs, "write_run_info", lambda *args, **kwargs: "/tmp/test-run/run_info.json")
+    monkeypatch.setattr(
+        run_budget.run_outputs,
+        "write_run_info",
+        lambda *args, **kwargs: "/tmp/test-run/run_info.json",
+    )
 
 
 def _configure_core_stubs(monkeypatch, args):
@@ -1931,7 +2108,9 @@ def _configure_core_stubs(monkeypatch, args):
 
     monkeypatch.setattr(run_budget.config, "DEFAULT_LOCAL_PATH", "/tmp/test-data")
     monkeypatch.setattr(run_budget.cli, "parse_args", lambda: args)
-    monkeypatch.setattr(run_budget.io, "load_dataset", lambda *args, **kwargs: xr.Dataset())
+    monkeypatch.setattr(
+        run_budget.io, "load_dataset", lambda *args, **kwargs: xr.Dataset()
+    )
     monkeypatch.setattr(run_budget.validate, "validate_schema", lambda ds: None)
     monkeypatch.setattr(
         run_budget.grid,
@@ -1953,7 +2132,9 @@ def _patch_plot_recorders(monkeypatch, plot_calls):
     monkeypatch.setattr(
         run_budget.plot_results,
         "plot_budget_terms_hourly",
-        lambda ds_budget, smoothing_window, plot_dir: plot_calls.append(("hourly", smoothing_window, plot_dir)),
+        lambda ds_budget, smoothing_window, plot_dir: plot_calls.append(
+            ("hourly", smoothing_window, plot_dir)
+        ),
     )
     monkeypatch.setattr(
         run_budget.plot_results,
@@ -1963,5 +2144,7 @@ def _patch_plot_recorders(monkeypatch, plot_calls):
     monkeypatch.setattr(
         run_budget.plot_results,
         "plot_constant_T_results",
-        lambda ds_budget, ds_test, plot_dir: plot_calls.append(("constant_T", plot_dir)),
+        lambda ds_budget, ds_test, plot_dir: plot_calls.append(
+            ("constant_T", plot_dir)
+        ),
     )

@@ -2,21 +2,23 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import re
 import tempfile
-from typing import Any, Mapping
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any
 
-from src import config
+from src import config, specs
 
+from . import contracts
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 CAMPAIGN_FILE = "campaign.json"
 CAMPAIGN_ID_PATTERN = re.compile(r"^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 
@@ -41,9 +43,13 @@ def _require_exact_keys(
     missing = sorted(required - set(value))
     unknown = sorted(set(value) - required - optional)
     if missing:
-        raise CampaignConfigError(f"{field} is missing required field(s): {', '.join(missing)}")
+        raise CampaignConfigError(
+            f"{field} is missing required field(s): {', '.join(missing)}"
+        )
     if unknown:
-        raise CampaignConfigError(f"{field} contains unknown field(s): {', '.join(unknown)}")
+        raise CampaignConfigError(
+            f"{field} contains unknown field(s): {', '.join(unknown)}"
+        )
 
 
 def _require_int(value: Any, field: str) -> int:
@@ -95,20 +101,25 @@ class Campaign:
     time_chunk: str
     attempt_timeout_seconds: float
     include_benchmark_variables: bool
+    staging_spec: specs.StagingSpec | None = specs.DEFAULT_STAGING_SPEC
 
     @classmethod
-    def from_file(cls, path: str | Path) -> "Campaign":
+    def from_file(cls, path: str | Path) -> Campaign:
         config_path = Path(path)
         try:
             payload = json.loads(config_path.read_text(encoding="utf-8"))
         except FileNotFoundError as exc:
-            raise CampaignConfigError(f"Campaign file does not exist: {config_path}") from exc
+            raise CampaignConfigError(
+                f"Campaign file does not exist: {config_path}"
+            ) from exc
         except json.JSONDecodeError as exc:
-            raise CampaignConfigError(f"Campaign file is not valid JSON: {exc}") from exc
+            raise CampaignConfigError(
+                f"Campaign file is not valid JSON: {exc}"
+            ) from exc
         return cls.from_mapping(payload)
 
     @classmethod
-    def from_mapping(cls, raw: Mapping[str, Any]) -> "Campaign":
+    def from_mapping(cls, raw: Mapping[str, Any]) -> Campaign:
         payload = _require_mapping(raw, "campaign")
         _require_exact_keys(
             payload,
@@ -116,16 +127,20 @@ class Campaign:
             {"campaign_id", "years", "season", "domain", "staging"},
             {"schema_version"},
         )
-        schema_version = payload.get("schema_version", SCHEMA_VERSION)
+        schema_version = payload.get("schema_version", 1)
         if (
             isinstance(schema_version, bool)
             or not isinstance(schema_version, int)
-            or schema_version != SCHEMA_VERSION
+            or schema_version not in (1, SCHEMA_VERSION)
         ):
-            raise CampaignConfigError(f"campaign.schema_version must be {SCHEMA_VERSION}.")
+            raise CampaignConfigError(
+                f"campaign.schema_version must be 1 or {SCHEMA_VERSION}."
+            )
 
         campaign_id = payload["campaign_id"]
-        if not isinstance(campaign_id, str) or not CAMPAIGN_ID_PATTERN.fullmatch(campaign_id):
+        if not isinstance(campaign_id, str) or not CAMPAIGN_ID_PATTERN.fullmatch(
+            campaign_id
+        ):
             raise CampaignConfigError(
                 "campaign_id must start with a lowercase letter, contain only "
                 "lowercase letters, digits, and hyphens, end with a letter or "
@@ -150,7 +165,9 @@ class Campaign:
             season["end_month_day"], "season.end_month_day"
         )
         if (start_month, start_day) > (end_month, end_day):
-            raise CampaignConfigError("Campaign seasons cannot cross a calendar-year boundary.")
+            raise CampaignConfigError(
+                "Campaign seasons cannot cross a calendar-year boundary."
+            )
         for year in range(start_year, end_year + 1):
             try:
                 date(year, start_month, start_day)
@@ -170,7 +187,9 @@ class Campaign:
         has_region = domain.get("region") is not None
         has_bbox = domain.get("bbox") is not None
         if has_region == has_bbox:
-            raise CampaignConfigError("domain must provide exactly one of region or bbox.")
+            raise CampaignConfigError(
+                "domain must provide exactly one of region or bbox."
+            )
 
         region: str | None = None
         bbox: tuple[float, float, float, float] | None = None
@@ -236,8 +255,17 @@ class Campaign:
         _require_exact_keys(
             staging,
             "staging",
-            {"time_chunk", "attempt_timeout_seconds", "include_benchmark_variables"},
+            {"time_chunk", "attempt_timeout_seconds", "include_benchmark_variables"}
+            | ({"data_contract"} if schema_version == 2 else set()),
         )
+        try:
+            staging_spec = (
+                contracts.spec_from_identity(staging["data_contract"])
+                if schema_version == 2
+                else None
+            )
+        except ValueError as exc:
+            raise CampaignConfigError(str(exc)) from exc
         time_chunk = staging["time_chunk"]
         if time_chunk not in {"none", "day", "month"}:
             raise CampaignConfigError("staging.time_chunk must be none, day, or month.")
@@ -269,6 +297,7 @@ class Campaign:
             time_chunk=time_chunk,
             attempt_timeout_seconds=attempt_timeout_seconds,
             include_benchmark_variables=include_benchmark_variables,
+            staging_spec=staging_spec,
         )
 
     @property
@@ -318,7 +347,7 @@ class Campaign:
         if self.zg_bottom_pa is not None:
             domain["zg_bottom_pa"] = self.zg_bottom_pa
         return {
-            "schema_version": SCHEMA_VERSION,
+            "schema_version": 1 if self.staging_spec is None else SCHEMA_VERSION,
             "campaign_id": self.campaign_id,
             "years": {"start": self.start_year, "end": self.end_year},
             "season": {
@@ -330,6 +359,11 @@ class Campaign:
                 "time_chunk": self.time_chunk,
                 "attempt_timeout_seconds": self.attempt_timeout_seconds,
                 "include_benchmark_variables": self.include_benchmark_variables,
+                **(
+                    {"data_contract": contracts.staging_identity(self.staging_spec)}
+                    if self.staging_spec is not None
+                    else {}
+                ),
             },
         }
 
