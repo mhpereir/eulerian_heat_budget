@@ -1,6 +1,7 @@
 # Staging implementation plan: flux-cube and full-cube
 
-Status: plan for review, updated 2026-12-05. No runtime changes have been implemented.
+Status: implemented locally, 2026-12-05. Real ERA5 retrieval and Venus validation
+remain pending. See [implementation evidence](staging-validation.md).
 Inspected project commit: `423674eb69d4e02c9d6406c303bb12d9f99b9207`.
 Runtime baseline: `c7c5e9f860516101533cf4173ee0a2f6f1412c19`.
 Working branch: `project/flux-gradients-comparison`.
@@ -11,8 +12,9 @@ changes. Read it with the [project scope](project-scope.md), the supporting
 [deferred numerical questions](numerical-design-questions.md). This plan
 supersedes the investigation's tentative full-volume-only acquisition proposal.
 
-Existing function names below were checked against the inspected source.
-Names marked **new** are proposed interfaces, not available functions. Refresh
+The tables retain the agreed implementation ledger. Names marked **new**
+identify interfaces added by this work; the conditional local-file alignment
+helper remains deferred because staging reads one aligned source dataset. Refresh
 the checkout and inspect the actual definitions before editing. Subsequent
 changes to this plan must preserve the user's decisions in section 1.
 
@@ -40,14 +42,13 @@ reconstruction, or modify storage/compression quadrature. Enabling the existing
 surface calculation gate exercises its inherited treatment, whose scientific
 adequacy remains a separate question.
 
-Proposed implementation defaults are explicit: new retrieval CLI calls default
+Implementation defaults are explicit: new retrieval CLI calls default
 to `flux-cube`; research launch settings always specify the mode. Both modes
 use the same chosen pressure coverage. The recommended first comparison uses
 all 37 native levels in both modes. The compact `integration` policy includes
 the agreed one-level vertical halo. Preserve a separate unpadded core view
 for reference calculations. Acquiring a halo does not select a derivative or
-guarantee valid atmospheric donors. These defaults can be revised during plan
-review without changing the seven user decisions above.
+guarantee valid atmospheric donors. Any later change to these defaults must preserve the seven user decisions above.
 
 ## 2. Dataset contracts
 
@@ -558,3 +559,29 @@ and paths actually used. Update this plan if function names or interface
 decisions change so it remains usable by the next agent. The project branch
 and worktree remain active for subsequent implementation and scientific work;
 no merge into production or retirement follows automatically.
+
+
+## 7. Implementation refinements
+
+- `src_arco/catalog.py` owns versioned SQLite columns, read-only connections and
+  atomic schema initialization, shared by cache and shard consolidation.
+- `contracts.validate_finite_coverage()` checks available atmospheric samples
+  without masking raw underground values. Surface finiteness is required when
+  the calculation gate is enabled. `validate.validate_input_requirements()`
+  checks the canonical consumer view before integration. Finite samples do not
+  establish that a future derivative has valid donors.
+- New campaign/shard versions are v2, with cache/catalog v3. Legacy campaign v1
+  and cache v2 readers retain their original identities and do not upgrade files.
+- A child reporting success must also exit with status zero before publication.
+  A child requiring forced shutdown is reaped and its temporary store removed.
+- The research adapter uses a JSON settings file and a small shell bootstrap.
+  Shared Python orchestration constructs allowlisted PBS environments and records
+  jobs; no scientific implementation is duplicated in shell.
+- `validate_consolidated_campaign()` verifies calculation inputs read-only,
+  avoiding concurrent catalog rewrites from yearly calculation workers.
+- Local NetCDF component alignment, temporal campaign halos, derivative choice,
+  and surface donor reconstruction remain outside this implementation.
+
+See the [adapter guide](../../schedulers/flux_gradients_comparison/README.md)
+for configuration and the [validation record](staging-validation.md) for tests
+and the boundary between local acceptance and future real-data acceptance.

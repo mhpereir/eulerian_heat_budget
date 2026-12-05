@@ -14,7 +14,7 @@ The project has two stages:
    their relationship to horizontal advection.
 
 The [staging implementation plan](docs/flux-gradients-comparison/staging-implementation-plan.md)
-is the primary resource for the next code changes. It specifies selectable
+is the implementation contract. It specifies selectable
 `flux-cube` and `full-cube` staging, mandatory retrieval of `T2m`, `u10`, and
 `v10` in both modes, a separate calculation gate, the function change ledger,
 compatibility requirements, tests, and ordered implementation steps.
@@ -26,8 +26,11 @@ for unresolved surface-value placement, derivative, and partial-cell choices.
 The [retrieval investigation](docs/flux-gradients-comparison/data-retrieval-and-staging.md)
 supplies the source inspection and data-availability evidence behind the plan.
 
-The project changes so far contain documentation only. The inherited
-face-flux calculation remains the default. Any eventual integration into
+Dual staging, loading, versioned provenance, and the isolated execution adapter
+are implemented and covered by offline tests. See the
+[implementation and validation record](docs/flux-gradients-comparison/staging-validation.md)
+and the [research adapter guide](schedulers/flux_gradients_comparison/README.md).
+The inherited face-flux calculation remains the default. Any eventual integration into
 `production_development_staged` requires extensive numerical verification and
 a separate integration decision.
 
@@ -42,7 +45,7 @@ Future Venus execution uses the separate `ehb-flux-gradients-comparison/`
 workspace, with `development/`, `production/`, and `campaign-data/` beneath
 it. New `EHB_FG_*` settings must isolate source, caches, outputs, and logs from
 the existing EHB project. Its actual remote path will be verified before any
-deployment; no remote deployment is part of the planning work.
+deployment; no remote deployment is part of this implementation.
 
 The inherited [budget derivation](docs/Eulerian%20Heat%20Budget%20-%20Reformulation.md)
 and [code outline](docs/code_outline.md) describe the starting implementation.

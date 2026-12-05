@@ -220,15 +220,16 @@ native level on each side of the overlap selection, clipped at the 1000 and
 1 hPa source endpoints. Preserve those samples in the support view, with an
 unpadded core view for integration. The guard applies to sample centers and
 does not change surface pressure, cell bounds, or bottom-overflow behavior.
-These changes are planned, not implemented.
+These acquisition and loading changes are implemented locally; see the
+[validation record](staging-validation.md). Real-data acceptance remains pending.
 
 The base staged cache stores full selected `T`, `w`, and `sp`, but compact
 `u_wall` and `v_wall` fields. Its canonical reconstruction can contain missing
-interior horizontal velocities. The same adapter currently rejects `T2m`,
-`u10`, and `v10`.
+interior horizontal velocities. That baseline adapter rejected `T2m`, `u10`, and `v10`; new v3 staging
+includes all three.
 
 Consequently, those existing wall-only caches cannot generally supply $G_h$
-or the proposed surface-variable experiments. The planned extension preserves
+or the proposed surface-variable experiments. The implemented extension preserves
 legacy cache reads while introducing versioned mode, inventory, coverage,
 and provenance contracts. A `full-cube` can serve both advection methods; a
 `flux-cube` cannot satisfy a full horizontal gradient request. Complete local

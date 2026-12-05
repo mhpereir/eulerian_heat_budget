@@ -212,15 +212,16 @@ and checksums before treating the assembled inputs as a common dataset.
 Introduce an explicit acquisition specification, separate from
 `SurfaceBehaviour`. The updated example below illustrates the full-cube
 contract; use `cube_mode: "flux-cube"` for the compact wind option. These
-fields describe a proposed contract, not implemented CLI options:
+fields now belong to the implemented v3 cache contract. The serialized campaign
+`staging.data_contract` for this example is:
 
 ```json
 {
-  "cache_schema": "staged_arco_cache_v3",
   "cube_mode": "full-cube",
   "surface_fields": ["T2m", "u10", "v10"],
   "pressure_coverage": "native-all",
-  "horizontal_support_cells": 1
+  "vertical_halo_levels": 0,
+  "source_pressure_limits_pa": [100.0, 100000.0]
 }
 ```
 
