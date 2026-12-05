@@ -3,8 +3,8 @@
 This adapter belongs to `project/flux-gradients-comparison`. Its Python
 preflight and submission code is in `scripts/flux_gradients_project.py`.
 The original production wrappers retain their branch and path guards.
-Local tests use fake Git and PBS responses; this adapter has not yet been
-deployed or validated on Venus.
+Local tests use fake Git and PBS responses. The initial Venus validation
+passed all 307 tests; paired real-data acceptance remains in progress.
 
 ## Workspace and settings
 
@@ -144,3 +144,26 @@ The next acceptance gate is a small queued validation job followed by matched,
 bounded ERA5 retrievals in both modes. Validate actual field coverage, units,
 hours, bounds, checksums, memory, disk and elapsed time before a larger run.
 Scheduler success alone does not establish scientific closure.
+
+## Real-data acceptance worker
+
+A `submit_validation.sh` settings file may include an `acceptance` object
+instead of requesting the ordinary test suite. This runs
+`scripts/validate_staging_acceptance.py`, reserves fresh validation artifacts,
+and adds `afterok` dependencies on both recorded budget jobs. It checks
+legacy reference paths against the configured protected roots and reads them
+without publishing catalogs or modifying their acceptance records.
+
+The acceptance object requires `year`, `producer_commit`, `calculation_commit`,
+`legacy_commit`, `flux-cube_cache`, `full-cube_cache`, `legacy_cache`,
+`flux-cube_output`, `full-cube_output`, and `legacy_budget`. Output entries are
+the research budget run roots containing `research_execution.json`; the
+legacy budget entry is the annual NetCDF. This first profile is specifically
+PNW Bartusek, May-October, fixed 500-300 hPa, native-all, with surface use off.
+See the [fixed acceptance plan](../../docs/flux-gradients-comparison/era5-acceptance-plan.md).
+
+Budget settings can explicitly pin `input_producer_commit` when calculations
+use a later compatible code commit than retrieval. It must match the acquisition
+manifest and recorded consolidation. Both commits remain recorded; this does
+not relabel old inputs as newly produced. Budget workers explicitly request
+NetCDF output, including when diagnostic plots are disabled.

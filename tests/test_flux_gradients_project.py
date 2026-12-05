@@ -364,3 +364,39 @@ def test_worker_scratch_isolated_and_not_reused(tmp_path, monkeypatch):
         project.prepare_worker_scratch(resolved, "retrieve", "123[1].venus")
     with pytest.raises(ValueError):
         project.prepare_worker_scratch(resolved, "retrieve", "../escape")
+
+
+def test_budget_worker_writes_netcdf_and_records_distinct_input_producer(
+    tmp_path, monkeypatch
+):
+    resolved, campaign, configuration, _file, _digest = settings(tmp_path)
+    configuration["input_producer_commit"] = "b" * 40
+    configuration["consolidation_job_id"] = "101.venus"
+    provenance = {"commit": "a" * 40}
+    resolved.output.mkdir(parents=True)
+    (resolved.output / "research_execution.json").write_text(
+        json.dumps(
+            {
+                "git": provenance,
+                "settings": configuration,
+                "paths": resolved.to_mapping(),
+            }
+        )
+    )
+    monkeypatch.setenv("PBS_JOBID", "102.venus")
+    monkeypatch.setattr(project, "prepare_worker_scratch", lambda *a: None)
+    verified = []
+    monkeypatch.setattr(
+        project.run_manifest,
+        "verify_consolidation_dependency",
+        lambda *a, **kw: verified.append(kw),
+    )
+    monkeypatch.setattr(project, "validate_consolidated_campaign", lambda *a: None)
+    commands = []
+    monkeypatch.setattr(
+        project.subprocess, "run", lambda command, **kw: commands.append(command)
+    )
+    project._worker("budget", configuration, campaign, resolved, provenance)
+    assert "--write-netcdf" in commands[0]
+    assert "--no-use-surface-variables" in commands[0]
+    assert verified[0]["git_commit"] == "b" * 40

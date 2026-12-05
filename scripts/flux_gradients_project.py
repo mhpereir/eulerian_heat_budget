@@ -258,6 +258,10 @@ def _configuration(environ=os.environ):
         raise ValueError("Queued research settings changed after submission.")
     settings = json.loads(data)
     campaign = Campaign.from_mapping(settings["campaign"])
+    if "input_producer_commit" in settings and not re.fullmatch(
+        r"[0-9a-f]{40}", str(settings["input_producer_commit"])
+    ):
+        raise ValueError("Input producer must be an explicit full Git commit.")
     if campaign.staging_spec is None:
         raise ValueError("Research execution requires a v2 campaign.")
     for key, expected in {
@@ -511,7 +515,7 @@ def _submit(action, settings_file, digest, settings, campaign, paths, provenance
             manifest,
             campaign=campaign,
             staged_cache_root=paths.cache,
-            git_commit=provenance["commit"],
+            git_commit=settings.get("input_producer_commit", provenance["commit"]),
             consolidation_job_id=dependency,
             execution_context=CONTEXT,
         )
@@ -519,6 +523,10 @@ def _submit(action, settings_file, digest, settings, campaign, paths, provenance
         kind = "budget"
     else:
         dependency = None
+        if "acceptance" in settings:
+            from scripts.validate_staging_acceptance import acceptance_dependencies
+
+            dependency = acceptance_dependencies(settings, paths)
         destination = paths.validation
         kind = "validation"
     if destination.exists() or paths.logs.exists():
@@ -590,6 +598,26 @@ def _worker(action, settings, campaign, paths, provenance):
     if action == "consolidate":
         consolidate(paths.cache)
         return
+    if action == "validate" and "acceptance" in settings:
+        from scripts.validate_staging_acceptance import acceptance_dependencies
+
+        acceptance_dependencies(settings, paths)
+        with (paths.validation / "acceptance.log").open("x") as log:
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(paths.project / "scripts/validate_staging_acceptance.py"),
+                    "--settings",
+                    os.environ["EHB_FG_SETTINGS_FILE"],
+                    "--output",
+                    str(paths.validation),
+                ],
+                cwd=paths.project,
+                check=True,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+            )
+        return
     if action == "validate":
         with (paths.validation / "pytest.log").open("x") as log:
             subprocess.run(
@@ -646,7 +674,7 @@ def _worker(action, settings, campaign, paths, provenance):
             manifest,
             campaign=campaign,
             staged_cache_root=paths.cache,
-            git_commit=provenance["commit"],
+            git_commit=settings.get("input_producer_commit", provenance["commit"]),
             consolidation_job_id=settings["consolidation_job_id"],
             execution_context=CONTEXT,
         )
@@ -664,6 +692,7 @@ def _worker(action, settings, campaign, paths, provenance):
             "--output-root",
             str(paths.output / str(year)),
             "--no-diagnostic-plots",
+            "--write-netcdf",
             "--use-surface-variables" if gate else "--no-use-surface-variables",
         ]
         if gate:
