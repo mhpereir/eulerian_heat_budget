@@ -103,6 +103,45 @@ retains the current overlap selection. Preserve full-source `p_start`, `p_end`,
 and `p_mid` in both cases. The research pilot settings select `native-all`.
 Changing the pressure policy requires a different acquisition identity.
 
+**`integration` does not add a vertical halo.** It means zero extra levels
+beyond the legacy cell-overlap selection. That selection uses original
+pressure-cell bounds, so it can retain a center outside a requested pressure
+interval when its cell intersects or touches the interval. This is not an
+explicit one-level extension for derivatives.
+
+The distinction was checked against the runtime source and small synthetic
+profiles on 2026-12-05, at project commit `3d771ca`:
+
+| Requested integration interval | Legacy staged levels (hPa) | Adjacent levels not retained |
+| --- | --- | --- |
+| Surface to 700 hPa | 1000, 975, 950, 925, 900, 875, 850, 825, 800, 775, 750, 700 | 650 above the top boundary |
+| 850 to 700 hPa | 850, 825, 800, 775, 750, 700 | 875 below the bottom boundary and 650 above the top boundary |
+
+`grid.determine_domain()` applies `margin_n` and `margin_n - 1` only to
+latitude/longitude. `ds_domain` and `ds_halo` retain the same input `level`
+coordinate. With an untrimmed 37-level input, both therefore contain all
+37 levels; volume weights select the contributing pressure depths. With a
+staged 12-level or 6-level input in the examples above, both retain only
+those 12 or 6 levels. The halo constructor does not recover discarded levels.
+
+`select_staging_vertical_extent()` performs the overlap selection, and
+`cache._select_cached_coverage()` repeats it during loading. Deriving
+`p_start`/`p_end` from the complete source coordinate preserves cell geometry,
+but does not preserve the neighboring field values. For example, the retained
+700 hPa cell still has bounds 675 and 725 hPa without retaining the 650 hPa
+temperature sample. The inherited pressure-face flux selects `T` and `w`
+directly at the requested boundary level; it does not require the extra
+neighbor needed for a centered derivative at that level.
+
+A future compact centered-gradient profile must request explicit stencil
+support, for example one extra native level beyond each fixed-pressure
+boundary where available. Keep that policy separate from the legacy
+`integration` meaning, include it in acquisition identity and loading checks,
+and give support outside the integration interval zero integration weight.
+One extra level is not a guarantee of valid atmospheric donors near the
+surface, or of support at the source-grid endpoints. Those boundary choices
+remain deferred numerical work. `native-all` remains the first-pilot policy.
+
 The initial horizontal support is the existing one-cell halo. Preserve the
 resolved physical box and `margin_n`. Wider horizontal stencils, compact
 derivative-specific pressure padding, and midpoint grids are later numerical
