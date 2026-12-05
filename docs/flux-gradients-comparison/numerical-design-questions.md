@@ -43,6 +43,11 @@ operators. Retrieval stores original samples and source metadata only.
 
 ## NUM-02: three-point derivatives or two-point differences?
 
+The user's 2026-12-05 acquisition decision adds one native level on each side
+of the compact integration selection, clipped at ERA5's 1000/1 hPa endpoints.
+This provides raw support without choosing a derivative, midpoint grid, or
+surface reconstruction. An endpoint-clipped halo or an underground neighbor
+still requires an explicit numerical boundary treatment or coverage failure.
 No derivative scheme is selected by the staging plan. Evaluate at least:
 
 | Candidate | Location and consequences |

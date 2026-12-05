@@ -1,6 +1,6 @@
 # Staging implementation plan: flux-cube and full-cube
 
-Status: plan for review, 2026-12-04. No runtime changes have been implemented.
+Status: plan for review, updated 2026-12-05. No runtime changes have been implemented.
 Inspected project commit: `423674eb69d4e02c9d6406c303bb12d9f99b9207`.
 Runtime baseline: `c7c5e9f860516101533cf4173ee0a2f6f1412c19`.
 Working branch: `project/flux-gradients-comparison`.
@@ -29,6 +29,9 @@ The user has specified:
 5. Surface-value placement, derivative stencils, and treatment of partially
    atmospheric cells remain later numerical-design work.
 6. Produce and review this detailed plan before making code changes.
+7. For compact `integration` acquisition, retain one additional native pressure
+   level on each side of the integration selection, clipped at ERA5's 1000
+   and 1 hPa endpoints. Apply this to both cube modes.
 
 The first implementation delivers staging, loading, provenance, isolated
 execution configuration, and regression validation. It does not implement
@@ -40,10 +43,11 @@ adequacy remains a separate question.
 Proposed implementation defaults are explicit: new retrieval CLI calls default
 to `flux-cube`; research launch settings always specify the mode. Both modes
 use the same chosen pressure coverage. The recommended first comparison uses
-all 37 native levels in both modes. Retain an explicit `integration` pressure
-selection for reference comparisons; it is not a promise of adequate gradient
-support. These defaults can be revised during plan review without changing
-the six user decisions above.
+all 37 native levels in both modes. The compact `integration` policy includes
+the agreed one-level vertical halo. Preserve a separate unpadded core view
+for reference calculations. Acquiring a halo does not select a derivative or
+guarantee valid atmospheric donors. These defaults can be revised during plan
+review without changing the seven user decisions above.
 
 ## 2. Dataset contracts
 
@@ -98,54 +102,80 @@ argument validation until the later numerical redesign.
 ### 2.3 Coverage policy
 
 Introduce `pressure_coverage = native-all | integration`, independently of
-`cube_mode`. `native-all` retains all source pressure levels; `integration`
-retains the current overlap selection. Preserve full-source `p_start`, `p_end`,
-and `p_mid` in both cases. The research pilot settings select `native-all`.
-Changing the pressure policy requires a different acquisition identity.
+`cube_mode`:
 
-**`integration` does not add a vertical halo.** It means zero extra levels
-beyond the legacy cell-overlap selection. That selection uses original
-pressure-cell bounds, so it can retain a center outside a requested pressure
-interval when its cell intersects or touches the interval. This is not an
-explicit one-level extension for derivatives.
+- `native-all` retains all 37 native source levels, from 1000 through 1 hPa.
+- **`integration` retains the legacy overlap selection plus one additional
+  native level on each side, clipped at 1000 and 1 hPa.** This is the user's
+  2026-12-05 decision and supersedes the earlier unpadded proposal.
 
-The distinction was checked against the runtime source and small synthetic
-profiles on 2026-12-05, at project commit `3d771ca`:
+For compact acquisition, apply these steps in order:
 
-| Requested integration interval | Legacy staged levels (hPa) | Adjacent levels not retained |
+1. Derive pressure-cell bounds from the complete source level coordinate.
+   Determine the core indices with the legacy overlap test. Its inclusive
+   bounds may retain a cell whose center is outside the requested interval
+   when the cell intersects or touches that interval.
+2. Extend the contiguous core index range by one native index toward larger
+   pressure and one toward smaller pressure. This is one native level, not
+   a fixed hPa increment; ERA5's level spacing is nonuniform.
+3. Clip the extension at the physical source-grid endpoints: 1000 hPa
+   (100000 Pa, maximum pressure) and 1 hPa (100 Pa, minimum pressure).
+   Never wrap a negative index, duplicate an endpoint, or invent/extrapolate
+   a field at a pressure outside that range. An unavailable neighbor inside
+   these limits is missing coverage, not legitimate endpoint clipping.
+4. Retain the padded samples for every staged pressure-level field: full
+   `T`/`w` and either full `u`/`v` or their compact wall stencils. Surface
+   fields keep their existing two-dimensional spatial grid.
+5. Record the core and acquired level coordinates, the requested one-level
+   padding, the actual padding on each side, and any source-limit clipping.
+   Compute selection from the original request each time; loading or repeated
+   selection must not add a second halo to an already padded selection.
+
+The endpoint guard applies to source sample centers. It must not clamp `sp`,
+change original `p_start`/`p_end`/`p_mid`, or change the inherited
+`allow_bottom_overflow` behavior. Original extrapolated cell bounds may extend
+beyond the outermost center; preserve them for reference compatibility.
+Reject fixed-pressure requests outside source coverage rather than silently
+changing their physical integration boundaries.
+
+Expected compact selections on the native ERA5 grid are:
+
+| Requested integration interval | Core levels (hPa) | Additional support levels (hPa) |
 | --- | --- | --- |
-| Surface to 700 hPa | 1000, 975, 950, 925, 900, 875, 850, 825, 800, 775, 750, 700 | 650 above the top boundary |
-| 850 to 700 hPa | 850, 825, 800, 775, 750, 700 | 875 below the bottom boundary and 650 above the top boundary |
+| Surface to 700 hPa | 1000, 975, 950, 925, 900, 875, 850, 825, 800, 775, 750, 700 | 650; larger-pressure side clipped at 1000 |
+| 850 to 700 hPa | 850, 825, 800, 775, 750, 700 | 875 and 650 |
+| 1000 to 850 hPa | 1000, 975, 950, 925, 900, 875, 850 | 825; larger-pressure side clipped at 1000 |
+| 10 to 1 hPa | 10, 7, 5, 3, 2, 1 | 20; smaller-pressure side clipped at 1 |
+| 1000 to 1 hPa | All 37 levels | None; both ends already at source limits |
 
-`grid.determine_domain()` applies `margin_n` and `margin_n - 1` only to
-latitude/longitude. `ds_domain` and `ds_halo` retain the same input `level`
-coordinate. With an untrimmed 37-level input, both therefore contain all
-37 levels; volume weights select the contributing pressure depths. With a
-staged 12-level or 6-level input in the examples above, both retain only
-those 12 or 6 levels. The halo constructor does not recover discarded levels.
+The physical integration volume and core view remain unchanged. Support
+outside that volume has zero integration weight. The face-flux reference,
+storage, compression, and common mean use the same core selection and
+geometry as before; a gradient consumer receives the support view and its
+explicit core mapping. Acquiring a halo does not select a derivative or
+guarantee valid atmospheric donors near terrain. A consumer needing an
+unavailable endpoint neighbor must use a separately specified boundary
+stencil or report insufficient support; staging must not choose one for it.
 
-`select_staging_vertical_extent()` performs the overlap selection, and
-`cache._select_cached_coverage()` repeats it during loading. Deriving
-`p_start`/`p_end` from the complete source coordinate preserves cell geometry,
-but does not preserve the neighboring field values. For example, the retained
-700 hPa cell still has bounds 675 and 725 hPa without retaining the 650 hPa
-temperature sample. The inherited pressure-face flux selects `T` and `w`
-directly at the requested boundary level; it does not require the extra
-neighbor needed for a centered derivative at that level.
+The historical runtime audit at commit `3d771ca` remains valid: the existing
+`grid.determine_domain()` adds a horizontal halo only, and both datasets retain
+the same input pressure levels. The existing staged selector and loader use
+the unpadded overlap selection. These routines do not yet implement the
+policy above. Preserve that legacy behavior for v2 cache reading and the core
+view while adding the padded acquisition/support paths in section 4.
+Preserved cell bounds alone do not retain neighboring field values.
 
-A future compact centered-gradient profile must request explicit stencil
-support, for example one extra native level beyond each fixed-pressure
-boundary where available. Keep that policy separate from the legacy
-`integration` meaning, include it in acquisition identity and loading checks,
-and give support outside the integration interval zero integration weight.
-One extra level is not a guarantee of valid atmospheric donors near the
-surface, or of support at the source-grid endpoints. Those boundary choices
-remain deferred numerical work. `native-all` remains the first-pilot policy.
+Include the fixed one-level rule in the new acquisition contract and identity,
+with resolved levels and clipping in tile/campaign provenance. An unpadded
+legacy tile must not satisfy a padded request by matching only the core range.
+Changing the pressure policy requires a different acquisition identity.
+`native-all` remains the first-pilot policy and requires no levels beyond the
+same source endpoints.
 
 The initial horizontal support is the existing one-cell halo. Preserve the
 resolved physical box and `margin_n`. Wider horizontal stencils, compact
-derivative-specific pressure padding, and midpoint grids are later numerical
-work. A support field must not enlarge the integration domain.
+vertical halos wider than the agreed one level, and midpoint grids are later
+numerical work. A support field must not enlarge the integration domain.
 
 The retrieval time interval remains the actual acquired interval. Do not
 silently relabel it as the budget output interval. For bounded pilots, supply
@@ -262,13 +292,17 @@ unless a reviewed plan update records a better design.
 | `src_arco/contracts.py` (new module) | None | **new** `normalize_staging_spec()`, `staging_identity()`, `read_tile_contract()`, `validate_tile_contract()`, `require_capabilities()` | Centralize v2/v3 interpretation, immutable normalized settings, declared versus actual field checks, and eligibility for consumer requests. |
 | `src/validate.py` | Leave the face-compatible `validate_schema()` contract intact | **new** `validate_input_requirements()` | Require exact hourly/unique/aligned coordinates and finite values on the consumer's required support; permit deliberate missing interior winds only for face requests. Distinguish finite from atmospheric stencil coverage. |
 
-`StagingSpec` has `cube_mode` and `pressure_coverage`; surface inventory is a
+`StagingSpec` has `cube_mode` and `pressure_coverage`; its normalized contract
+records the fixed one-level rule for `integration`. Surface inventory is a
 fixed property of the new schema, not a user-disableable field. Version names
 and fingerprints belong to the shared contract, not repeated literals in each
 writer. `InputRequirements` must support a full-wind requirement without
 implementing a gradient budget in this phase. Its initial fields should
 distinguish `winds = faces | full`, required surface fields, and
-`pressure_view = integration | stored`. Exact-hourly validation is required
+`pressure_view = core | support`. Here `core` is the unpadded integration
+selection; `support` includes the acquired halo or complete native profile.
+The name `pressure_coverage=integration` describes acquisition with padding,
+not the consumer's core view. Exact-hourly validation is required
 for these research requests. Future stencil-specific requirements need their
 own explicit extension rather than an undocumented interpretation of `full`.
 
@@ -285,7 +319,7 @@ must state which points their operator actually requires.
 | File | Modify existing functions | Add new functions | Purpose |
 | --- | --- | --- | --- |
 | `src_arco/selection.py` | `select_wall_only_tile()` | None | Preserve the exact existing `u_wall`/`v_wall` stencil selection; additionally retain the full horizontal `T2m`, `u10`, and `v10` fields for new v3 writes. |
-| `src_arco/selection.py` | `select_staging_vertical_extent()` | **new** `select_staging_extent(ds, request, staging_spec)` | Make vertical support policy explicit; `integration` uses the old overlap selection, `native-all` preserves all levels. Both retain original bounds. Horizontal domain/halo semantics stay unchanged. |
+| `src_arco/selection.py` | `select_staging_vertical_extent()` | **new** `vertical_coverage_indices(ds, request, *, halo_levels)`, `select_staging_extent(ds, request, staging_spec)` | Share core/support index calculation. Preserve an explicit zero-padding path for legacy/core views; new `integration` acquisition uses one native level on each side, clipped at 1000/1 hPa. `native-all` retains all levels. Return core mapping and endpoint-clipping information; preserve original bounds and horizontal semantics. |
 | `src_arco/selection.py` | Preserve `wall_stencil_indices()` and sparse expansion helpers | **new** `select_full_cube_tile(ds, request)` | Retain canonical full `u`/`v` plus common fields on the same selected grid, without also storing duplicate wall winds. |
 | `src_arco/selection.py` | `reconstruct_budget_dataset()` | **new** `reconstruct_full_cube_dataset()` | Dispatch from the validated tile contract; full cubes return complete winds, flux cubes use the existing sparse reconstruction. Both preserve surface fields and bounds. |
 | `src_arco/selection.py` | `reconstruct_benchmark_dataset()`, `_add_wall_only_benchmark_variables()` as needed for dispatch | None unless required to share the existing benchmark selector | Keep optional benchmarks compatible with either wind layout. Benchmark wall arrays may remain compact; full wind storage does not imply new benchmark physics. |
@@ -299,13 +333,13 @@ surface values bitwise between modes built from the same decoded source.
 
 | File | Modify existing functions/types | Add new functions | Purpose |
 | --- | --- | --- | --- |
-| `src_arco/cache.py` | `tile_id_for_request()`, `exact_tile_path()` | **new** `_tile_identity_payload()` with explicit legacy/new version handling | Include mode, pressure policy, fixed surface inventory, domain, actual acquired times, source, and benchmark inventory in new identities. Preserve legacy v2 hash semantics, including benchmark IDs. |
+| `src_arco/cache.py` | `tile_id_for_request()`, `exact_tile_path()` | **new** `_tile_identity_payload()` with explicit legacy/new version handling | Include mode, pressure policy and its fixed halo rule, fixed surface inventory, domain, actual acquired times, source, and benchmark inventory in new identities. Preserve legacy v2 hash semantics, including benchmark IDs. |
 | `src_arco/cache.py` | `_TileRecord`, `_TileWriteMetadata`, `init_cache_root()`, `_register_tile()`, `_tile_record_from_row()`, `_tile_write_metadata()` | **new** `_read_catalog_version()` | Record and validate v3 contract metadata. Initialize only new-format write roots; read legacy catalogs without upgrading them. |
 | `src_arco/cache.py` | `_connect()`, `load_cache_dataset()` | **new** `_connect_readonly()` | Reads must not call write initialization, create a missing catalog, or alter an old cache. Fail for missing roots and unsupported schemas. |
 | `src_arco/cache.py` | `write_tile()`, `_create_temporary_tile_path()`, `_write_temporary_tile()`, `_commit_temporary_tile()` | None | Carry the same normalized staging contract through temporary creation, writing, validation, and atomic publication. |
 | `src_arco/cache.py` | `exact_tile_exists()` | None | Skip only a tile with matching identity, contract, expected fields, and valid completion/integrity evidence; an existing pathname alone is insufficient. |
 | `src_arco/cache.py` | `_candidate_tile_records()`, `_select_tile_records_for_request()`, `_select_time_mosaic_records()`, `cache_has_coverage()` | **new** `_record_capabilities_match()` | Apply consumer requirements to exact, covering, and mosaic lookups. Never supply sparse winds to a full-wind request. |
-| `src_arco/cache.py` | `_select_cached_coverage()`, `_record_vertical_covers()`, `_record_benchmark_contract_matches()` | None | Select the consumer's explicit pressure view, distinguish legacy/new contracts, and retain benchmark compatibility. Face-only requests use the legacy integration selection; support requests retain the acquired levels. |
+| `src_arco/cache.py` | `_select_cached_coverage()`, `_record_vertical_covers()`, `_record_benchmark_contract_matches()` | None | Select the consumer's core/support view and check the actual required padded levels, including endpoint clipping. Face-only requests use the legacy core; support requests retain the halo without cropping or adding it again. Preserve benchmark compatibility and versioned legacy reads. |
 | `src_arco/cache.py` | `load_cache_dataset()` and `_validate_wall_coverage()` dispatch | **new** `_validate_full_cube_coverage()` | Validate dense winds and all surface fields on the required coordinates; retain existing wall-stencil checks for flux cubes. |
 | `src_arco/cache.py` | `_combine_time_tiles()`, `_validate_non_time_coords_match()`, `_validate_time_overlap_compatible()` | None | Require compatible schema/mode/field/support contracts across a mosaic as well as matching coordinates and values. |
 
@@ -356,12 +390,14 @@ first resource measurements show it is needed.
 | `scripts/run_budget.py` | `main()` loading/validation boundary | **new** `build_input_requirements_from_cli()` | Express face-wind and surface-gate requirements, then validate them before any integrals. Full-gradient requirements are testable as a data contract without adding a gradient calculation. |
 | `src/io.py` | `load_era5_merge_dataset()` only if the local pilot uses independently acquired surface files | **new** `require_exact_component_alignment()` | Reject mismatched component coordinates before an outer merge can introduce NaNs. Keep this conditional local-adapter work focused and tested. |
 
-For the current face-only pipeline, return the legacy integration pressure
-view even when the stored cube contains all 37 levels. This preserves its
-geometry and reduction inputs. A consumer explicitly requesting derivative
-support receives that support rather than the face-only crop; the future
-gradient calculation will need separate support and integration views. The
-stored cube mode must not choose the integration view implicitly.
+For the current face-only pipeline, return the legacy unpadded `core` view
+whether the stored cube contains all 37 levels or the compact padded profile.
+This preserves its geometry and reduction inputs. A consumer requesting
+`support` receives the acquired halo or native profile, with the core indices
+explicitly identified. Check missing neighbors against the 1000/1 hPa limits;
+do not confuse missing interior support with legitimate endpoint clipping.
+The future gradient calculation will use these separate views. The stored
+cube mode must not choose the integration view implicitly.
 
 Apart from removing the staged-input rejection, the existing
 `build_surface_behaviour_from_cli()`, temperature-anomaly construction, and
@@ -432,7 +468,7 @@ do not choose the deferred numerical reconstruction.
 | Legacy compatibility | Known v2 fixtures load for face/gate-off requests with unchanged hashes and benchmark interpretation; surface/full-wind requirements fail clearly. |
 | Identity and resume | Mode/pressure/source/time changes cannot reuse a wrong tile or campaign; missing surface variables or mislabeled dense winds prevent skipping and publication. |
 | Offline round trip | Full and flux cubes survive write/read without source-network access; modes, bounds, dtype, coordinates, and values are preserved. |
-| Geometry/support | `native-all` retains all levels; `integration` matches current overlap selection; neither changes the integration box or invents midpoint data. |
+| Geometry/support | `native-all` retains all 37 levels; `integration` adds exactly one native level beyond each end of the legacy core where available. Exercise every example in section 2.3 in both cube modes, nonuniform spacing, fixed and surface bottoms, 1000/1 hPa clipping, missing interior neighbors, and idempotent selection. Preserve bounds and physical volume; no index wrapping, duplicate endpoints, invented levels, or halo loss on loading. |
 | Time and alignment | Exact hourly, ordered, unique samples; mismatched surface times/coordinates rejected; daily/monthly mosaics do not create seams or hide conflicts. |
 | Failure lifecycle | Retry, timeout, child exit, source closure, temporary cleanup, and atomic publication remain correct in both modes. |
 | Shards/manifests | Missing fields, mixed modes/contracts/producer commits, tampering, and incomplete years fail before publication; failed consolidation preserves the existing catalog. |
@@ -444,6 +480,13 @@ Extend `test_arco_cache.py`, `test_io.py`, `test_run_budget.py`,
 Add focused `test_staging_contract.py` and `test_flux_gradients_project.py`
 modules for the new contracts and path preflight. Prefer tests of observable
 contracts to assertions tied to internal helper structure.
+
+The vertical-padding checks must also show that halo-only samples have zero
+integration contribution, `core` loading reproduces the unpadded face result,
+and `support` loading retains the correct neighbors after an offline round
+trip. Reject an unpadded tile for a padded request even if its core bounds
+match. Check pressure units explicitly and preserve surface pressure and
+bottom-overflow behavior when sample centers reach 1000 hPa.
 
 Use `dev_env`, warnings-as-errors Pytest, the full local suite, relevant CLI
 help checks, and shell syntax checks for changed/new scripts. Address lint,
@@ -461,8 +504,9 @@ sample validation. Preserve rejected attempts and use new run identities.
 1. **Contracts and fixtures:** add the new types, shared maps, v2/v3
    interpretation, and compatibility tests. Freeze a small legacy reference.
 2. **Selection and offline cache:** implement both builders, readers, identity,
-   read-only legacy lookup, and atomic write validation. Demonstrate exact
-   shared fields and unchanged face results from matching integration views.
+   the one-level vertical halo with endpoint guards, read-only legacy lookup,
+   and atomic write validation. Demonstrate retained support through loading,
+   exact shared fields, and unchanged face results from matching core views.
 3. **Acquisition CLI/lifecycle:** propagate the contract through retries and
    child processes; test both modes without network. Document the removal of
    calculation-only flags from retrieval.

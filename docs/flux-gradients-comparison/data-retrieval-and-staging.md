@@ -28,17 +28,21 @@ modes and choose their numerical use separately for each calculation.
 Preserve existing wall-only cache reads and the face-flux path as the reference.
 
 For the first bounded pilot in either mode, retain all 37 native pressure
-levels and the existing horizontal footprint and halo. This avoids losing vertical stencil
-support before the near-surface operators have been selected. It does not
-change the integration domain. A later compact pressure selection can be
-introduced after its required support is specified and tested.
+levels and the existing horizontal footprint and halo. This avoids losing
+vertical stencil support before the near-surface operators have been selected.
+The user-approved compact alternative, recorded on 2026-12-05, retains the
+legacy integration selection plus one native level on each side, clipped at
+1000 and 1 hPa. Both policies preserve the physical integration domain and
+original cell bounds; the primary plan specifies their separate core and
+support views.
 
 The changes span field selection, cache identity and reconstruction, derivative
 support, validation, campaign metadata, and research execution. Removing the
 surface-variable rejection or storing additional wind values alone would
 leave important parts of the input contract incomplete. Initial staging work
-retains the acquired interval explicitly. Automatic seasonal/yearly time
-halos and derivative-specific numerical support remain later follow-ups.
+retains the acquired interval explicitly. The one-level vertical halo is in
+scope. Automatic seasonal/yearly time halos, wider vertical support, and
+numerical derivative choices remain later follow-ups.
 
 ## 2. Required fields and their roles
 
@@ -221,6 +225,10 @@ fields describe a proposed contract, not implemented CLI options:
 ```
 
 The surface inventory is fixed for both new modes, not an acquisition toggle.
+For `pressure_coverage: "integration"`, the normalized contract also records
+the fixed one-level halo rule, with resolved core/support levels and source
+endpoint clipping in provenance. It must not be confused with the legacy
+unpadded selection documented in section 3.
 Actual acquired times belong to the normalized source/time request. Initial
 bounded pilots supply any time padding explicitly; automatic support windows
 are not part of the first staging implementation.
@@ -246,14 +254,20 @@ restricting them to the integration cells. Supply the face-flux path and the
 common storage/compression calculation with the same integration geometry and
 pressure selection as their reference.
 
-The first pilot should keep all native pressure levels. For a later compact
-profile, prescribe support from the chosen stencil: an interior three-point
-centered derivative generally needs one neighboring level beyond an integration
-boundary. An atmospheric one-sided derivative needs enough valid points in
-each column, which cannot be guaranteed by a fixed one-level padding rule near
-terrain. Physical source limits require an explicit one-sided rule or a clear
-coverage failure. Do not synthesize missing pressure levels or change the
-control volume to make a stencil fit.
+The first pilot should keep all native pressure levels. Compact `integration`
+acquisition must add one native neighboring level beyond each end of the
+legacy overlap selection, with guards at the 1000/1 hPa sample endpoints.
+For example, the 850-700 hPa core gains 875 and 650 hPa. The loader must retain
+these values for a support request and return the unpadded core for the
+existing face calculation. The limit applies to sample centers, not surface
+pressure, original cell bounds, or bottom-overflow settings.
+
+This acquisition choice does not finalize the derivative. An atmospheric
+one-sided derivative needs enough valid points in each column, which cannot
+be guaranteed by a fixed one-level halo near terrain. Source-grid endpoints
+require an explicit boundary rule or a clear coverage failure in the later
+calculation. Do not synthesize missing pressure levels or change the control
+volume to make a stencil fit.
 
 Additional support cells have no contribution to the integration weights.
 Preserve the original full-coordinate pressure bounds and the requested
@@ -355,7 +369,7 @@ capacity for a new region/profile.
 | --- | --- |
 | `src/specs.py`, `src/cli.py` | Express acquisition capabilities/support independently of surface-treatment choices |
 | `src_arco/variables.py`, `src/io.py` | Share core/surface maps; retain requested surface fields; enforce alignment, units, and method-specific input coverage |
-| `src_arco/selection.py` | Dispatch full-cube and flux-cube selection/reconstruction; retain surface fields in both and preserve support without moving integration faces |
+| `src_arco/selection.py` | Dispatch both cube modes; retain surface fields, add the compact one-level vertical halo with 1000/1 hPa guards, and preserve core geometry and bounds |
 | `src_arco/cache.py` | Version identity/lookup/reconstruction; validate capabilities for all lookup and resume paths |
 | `scripts/staged_arco_retrieval.py` | Propagate the acquisition specification through parent/child attempts; select all requested fields; preserve bounded materialization, cleanup, and atomic writes |
 | `src_arco/campaign.py`, campaign/manifest CLIs | Version normalized field, profile, support, and time-window settings |

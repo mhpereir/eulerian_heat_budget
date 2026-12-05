@@ -1,6 +1,6 @@
 # Flux-integral and volume-gradient advection comparison
 
-Status: scope draft, updated 2026-12-04. This document records the project
+Status: scope draft, updated 2026-12-05. This document records the project
 direction before calculation changes. Proposed experiments and acceptance
 thresholds must be finalized before the corresponding scientific runs.
 The [staging implementation plan](staging-implementation-plan.md) is the
@@ -215,6 +215,11 @@ selects whether to use those surface fields. The supporting
 cache limitations and source-field availability. Retaining all 37 native
 pressure levels in both modes is the proposed first-pilot policy; the
 integration domain and face-flux reference selection remain unchanged.
+For compact `integration` acquisition, the user has specified one additional
+native level on each side of the overlap selection, clipped at the 1000 and
+1 hPa source endpoints. Preserve those samples in the support view, with an
+unpadded core view for integration. The guard applies to sample centers and
+does not change surface pressure, cell bounds, or bottom-overflow behavior.
 These changes are planned, not implemented.
 
 The base staged cache stores full selected `T`, `w`, and `sp`, but compact
@@ -435,8 +440,9 @@ scientific acceptance does not itself authorize integration or retirement.
   validation sample; distinguish a fixed slab from a surface-following volume.
 - Exact pilot inputs, including whether to reuse existing complete local core
   fields or acquire both modes through the planned staged extension.
-- Exact gradient stencils, pressure padding, cut-cell and wall reconstruction,
-  surface-temperature estimator, and boundary-motion discretization.
+- Exact gradient stencils, any support beyond the agreed one-level vertical
+  halo, cut-cell and wall reconstruction, surface-temperature estimator, and
+  boundary-motion discretization.
 - Minimal output schema and how the validator compares legacy fields alongside
   added diagnostics without concealing metadata differences.
 - Analytic cases, refinement levels, acceptance tolerances, and normalization
