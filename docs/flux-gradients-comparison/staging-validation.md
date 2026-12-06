@@ -6,6 +6,10 @@ Implementation commit: `b14920fe4c8c4367e8fc3abe96776afbe3eaa6aa`.
 Pre-implementation project commit: `2be76b37dfab5a7c6bc46e6cbd11d183e3e4dfdf`.
 Scientific runtime baseline: `c7c5e9f860516101533cf4173ee0a2f6f1412c19`.
 
+For the subsequent Venus deployment and 2021 ERA5 acceptance, see the
+[real-data acceptance results](era5-acceptance-results.md). The record below
+describes the earlier local implementation gate.
+
 The [implementation plan](staging-implementation-plan.md) is implemented for
 local staging, loading, provenance, and the isolated research execution adapter.
 The numerical face-flux operators remain unchanged. Gradient advection,
