@@ -4,10 +4,9 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 import pytest
 import xarray as xr
-
+from PIL import Image
 
 PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
 if PROJECT_ROOT not in sys.path:
@@ -84,7 +83,9 @@ def _write_run(tmp_path, profile_name, *, commit="a" * 40):
     )
     profile = validator.PROFILES[profile_name]
     names = list(profile.required_pngs)
-    names.extend(f"extra-{index}.png" for index in range(profile.png_count - len(names)))
+    names.extend(
+        f"extra-{index}.png" for index in range(profile.png_count - len(names))
+    )
     for index, name in enumerate(names):
         Image.fromarray(np.full((3, 4, 3), index, dtype=np.uint8)).save(plot_dir / name)
     return run_dir, cache, commit
@@ -209,4 +210,58 @@ def test_validate_run_rejects_scientific_difference(tmp_path):
             expected_commit=commit,
             expected_cache=cache,
             reference_dir=reference,
+        )
+
+
+def test_source_lineage_difference_requires_explicit_option(tmp_path):
+    reference, _, _ = _write_run(tmp_path, "fixed-500-300-2021")
+    candidate = _dataset("fixed-500-300-2021")
+    candidate["T_domain_avg"].attrs["ehb_source_variable"] = "temperature"
+    profile = validator.PROFILES["fixed-500-300-2021"]
+    with pytest.raises(validator.ArtifactValidationError, match="attributes differ"):
+        validator._compare_reference(candidate, [], reference, profile)
+    # This focused array comparison has no requested plot comparison.
+    from dataclasses import replace
+
+    profile = replace(profile, required_pngs=())
+    report = validator._compare_reference(
+        candidate, [], reference, profile, allow_source_provenance_difference=True
+    )
+    assert report["numeric_arrays_identical"]
+    assert not report["dataset_identical"]
+    assert not report["metadata_identical"]
+    assert report["source_provenance_differences"] == {
+        "T_domain_avg": {"candidate": "temperature", "reference": None}
+    }
+    assert candidate.T_domain_avg.attrs["ehb_source_variable"] == "temperature"
+
+
+@pytest.mark.parametrize(
+    "change", ["units", "values", "unknown_provenance", "coordinate"]
+)
+def test_lineage_option_preserves_other_reference_guards(tmp_path, change):
+    from dataclasses import replace
+
+    reference, _, _ = _write_run(tmp_path, "fixed-500-300-2021")
+    candidate = _dataset("fixed-500-300-2021")
+    candidate["T_domain_avg"].attrs["ehb_source_variable"] = "temperature"
+    if change == "units":
+        candidate["T_domain_avg"].attrs["units"] = "degC"
+    elif change == "values":
+        candidate["T_domain_avg"][0] += 1e-4
+    elif change == "unknown_provenance":
+        candidate["T_domain_avg"].attrs["ehb_source_variable"] = (
+            "unrecognized_temperature"
+        )
+    else:
+        candidate = candidate.assign_coords(
+            time=candidate.time + np.timedelta64(1, "h")
+        )
+    with pytest.raises(validator.ArtifactValidationError):
+        validator._compare_reference(
+            candidate,
+            [],
+            reference,
+            replace(validator.PROFILES["fixed-500-300-2021"], required_pngs=()),
+            allow_source_provenance_difference=True,
         )

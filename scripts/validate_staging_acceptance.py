@@ -367,7 +367,11 @@ def validate_acceptance(settings, output):
             "sha256": sha256(run / "heat_budget.nc"),
             "validation": artifacts._validate_dataset(loaded[label], profile),
             "legacy_comparison": artifacts._compare_reference(
-                loaded[label], [], baseline_dir, profile
+                loaded[label],
+                [],
+                baseline_dir,
+                profile,
+                allow_source_provenance_difference=True,
             ),
         }
     flux_execution = json.loads(
@@ -375,7 +379,11 @@ def validate_acceptance(settings, output):
     )
     flux_run = Path(audit["flux-cube_output"]) / str(year) / flux_execution["job_id"]
     report["full_vs_flux_budget"] = artifacts._compare_reference(
-        loaded["full-cube"], [], flux_run, profile
+        loaded["full-cube"],
+        [],
+        flux_run,
+        profile,
+        allow_source_provenance_difference=True,
     )
     require(
         sha256(audit["legacy_budget"]) == reference_hash,

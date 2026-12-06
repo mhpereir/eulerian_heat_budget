@@ -62,3 +62,20 @@ A successful scheduler exit or algebraic residual identity alone does not
 establish scientific closure. This gate establishes staging and inherited
 face-budget equivalence; the flux-versus-gradient closure experiment and
 surface reconstruction sensitivities remain later work.
+
+## Provenance metadata comparison
+
+The first audit completed the raw-data checks but stopped because derived
+outputs inherited the newly recorded `ehb_source_variable` attribute. Legacy
+outputs lack that attribute, and sparse/dense reconstruction propagates it
+differently. All 29 numerical arrays were independently found exactly equal.
+
+The research audit therefore explicitly separates this one source-lineage tag
+from numerical and scientific metadata comparison. It validates tag values
+against the ARCO variable inventory and reports each difference. Units,
+coordinates, all other attributes, dtypes, variable inventories and the original
+numerical tolerances remain strict. The general artifact validator remains
+strict by default; this is an explicit research-only option. Reports distinguish
+numeric-array identity from full metadata identity, and original artifacts and
+the failed audit are retained. This correction changes no budget calculation
+or acquisition data and does not increase numerical tolerances.

@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 import xarray as xr
+from PIL import Image
 
 
 class ArtifactValidationError(RuntimeError):
@@ -196,7 +196,9 @@ def _sha256(path: Path) -> str:
 
 def _load_run_info(run_dir: Path) -> dict:
     path = run_dir / "run_info.json"
-    _require(path.is_file() and path.stat().st_size > 0, f"Missing run metadata: {path}")
+    _require(
+        path.is_file() and path.stat().st_size > 0, f"Missing run metadata: {path}"
+    )
     with path.open(encoding="utf-8") as stream:
         return json.load(stream)
 
@@ -309,10 +311,16 @@ def _validate_dataset(ds: xr.Dataset, profile: ValidationProfile) -> dict:
     missing = sorted(set(required) - set(ds.data_vars))
     _require(not missing, f"Missing required variables: {missing}")
 
-    _require(ds.sizes.get("time") == profile.time_count, "Unexpected time-sample count.")
+    _require(
+        ds.sizes.get("time") == profile.time_count, "Unexpected time-sample count."
+    )
     time = np.asarray(ds["time"].values).astype("datetime64[ns]")
-    _require(time[0] == np.datetime64(profile.time_start), "Unexpected first output time.")
-    _require(time[-1] == np.datetime64(profile.time_end), "Unexpected last output time.")
+    _require(
+        time[0] == np.datetime64(profile.time_start), "Unexpected first output time."
+    )
+    _require(
+        time[-1] == np.datetime64(profile.time_end), "Unexpected last output time."
+    )
     _require(
         np.all(np.diff(time) == np.timedelta64(1, "h")),
         "Output time is not regular hourly data.",
@@ -325,7 +333,10 @@ def _validate_dataset(ds: xr.Dataset, profile: ValidationProfile) -> dict:
     ]
     _require(not nonfinite, f"Nonfinite output variables: {nonfinite}")
     _require(bool((ds["domain_volume"] > 0).all()), "domain_volume must be positive.")
-    _require(bool((ds["domain_volume_true"] > 0).all()), "domain_volume_true must be positive.")
+    _require(
+        bool((ds["domain_volume_true"] > 0).all()),
+        "domain_volume_true must be positive.",
+    )
     _require(
         100.0 < float(ds["T_domain_avg"].min()) < 350.0,
         "Domain-average temperature minimum is implausible.",
@@ -408,8 +419,7 @@ def _validate_dataset(ds: xr.Dataset, profile: ValidationProfile) -> dict:
             ),
             "benchmark_diabatic_workflow": (
                 ds["benchmark_diabatic_term"],
-                ds["benchmark_diabatic_term_physical"]
-                + ds["benchmark_residual_heat"],
+                ds["benchmark_diabatic_term_physical"] + ds["benchmark_residual_heat"],
             ),
         }
         for identity_name, (actual, expected) in benchmark_identities.items():
@@ -441,7 +451,9 @@ def _png_inventory(run_dir: Path, profile: ValidationProfile) -> list[Path]:
     names = {path.name for path in pngs}
     missing = sorted(set(profile.required_pngs) - names)
     _require(not missing, f"Missing required plots: {missing}")
-    _require(all(path.stat().st_size > 0 for path in pngs), "One or more PNGs are empty.")
+    _require(
+        all(path.stat().st_size > 0 for path in pngs), "One or more PNGs are empty."
+    )
     return pngs
 
 
@@ -450,12 +462,17 @@ def _compare_reference(
     candidate_pngs: list[Path],
     reference_dir: Path,
     profile: ValidationProfile,
+    *,
+    allow_source_provenance_difference: bool = False,
 ) -> dict:
     reference_path = reference_dir / "heat_budget.nc"
     _require(reference_path.is_file(), f"Missing reference NetCDF: {reference_path}")
     with xr.open_dataset(reference_path, engine="h5netcdf") as opened:
         reference = opened.load()
-    _require(candidate.sizes == reference.sizes, "Candidate dimensions differ from reference.")
+    _require(
+        candidate.sizes == reference.sizes,
+        "Candidate dimensions differ from reference.",
+    )
     _require(
         set(candidate.coords) == set(reference.coords),
         "Candidate coordinates differ from reference.",
@@ -485,9 +502,7 @@ def _compare_reference(
         )
     )
     volume_derivative_tolerance = float(
-        REFERENCE_VOLUME_DERIVATIVE_ULPS
-        * np.spacing(volume_scale)
-        / timestep_seconds
+        REFERENCE_VOLUME_DERIVATIVE_ULPS * np.spacing(volume_scale) / timestep_seconds
     )
     temperature_scale = float(
         max(
@@ -501,7 +516,8 @@ def _compare_reference(
     }
 
     comparisons = {}
-    dataset_identical = True
+    numeric_arrays_identical = True
+    source_provenance_differences = {}
     for name in sorted(candidate.data_vars):
         candidate_var = candidate[name]
         reference_var = reference[name]
@@ -513,14 +529,35 @@ def _compare_reference(
             candidate_var.dtype == reference_var.dtype,
             f"Candidate variable {name!r} dtype differs from reference.",
         )
+        candidate_attrs = dict(candidate_var.attrs)
+        reference_attrs = dict(reference_var.attrs)
+        if allow_source_provenance_difference:
+            from src_arco.variables import staging_variable_map
+
+            source_names = staging_variable_map(include_benchmark_variables=True)
+            for attributes in (candidate_attrs, reference_attrs):
+                if "ehb_source_variable" in attributes:
+                    _require(
+                        attributes["ehb_source_variable"] in source_names,
+                        f"Unknown source provenance for variable {name!r}.",
+                    )
+            candidate_source = candidate_attrs.pop("ehb_source_variable", None)
+            reference_source = reference_attrs.pop("ehb_source_variable", None)
+            if candidate_source != reference_source:
+                source_provenance_differences[name] = {
+                    "candidate": candidate_source,
+                    "reference": reference_source,
+                }
         _require(
-            candidate_var.attrs == reference_var.attrs,
+            candidate_attrs == reference_attrs,
             f"Candidate variable {name!r} attributes differ from reference.",
         )
         candidate_values = np.asarray(candidate_var.values)
         reference_values = np.asarray(reference_var.values)
-        identical = bool(np.array_equal(candidate_values, reference_values, equal_nan=True))
-        dataset_identical = dataset_identical and identical
+        identical = bool(
+            np.array_equal(candidate_values, reference_values, equal_nan=True)
+        )
+        numeric_arrays_identical = numeric_arrays_identical and identical
         difference = np.abs(
             candidate_values.astype(np.float64) - reference_values.astype(np.float64)
         )
@@ -535,9 +572,7 @@ def _compare_reference(
         absolute_tolerance = float(
             absolute_tolerances.get(name, REFERENCE_ABSOLUTE_TOLERANCE)
         )
-        tolerance = float(
-            max(absolute_tolerance, REFERENCE_RELATIVE_TOLERANCE * scale)
-        )
+        tolerance = float(max(absolute_tolerance, REFERENCE_RELATIVE_TOLERANCE * scale))
         _require(
             maximum_difference <= tolerance,
             f"Candidate variable {name!r} differs from reference by "
@@ -551,7 +586,9 @@ def _compare_reference(
         }
 
     candidate_by_name = {path.name: path for path in candidate_pngs}
-    reference_by_name = {path.name: path for path in (reference_dir / "plots").rglob("*.png")}
+    reference_by_name = {
+        path.name: path for path in (reference_dir / "plots").rglob("*.png")
+    }
     compared = []
     plot_comparison = {
         "performed": bool(reference_by_name),
@@ -565,14 +602,20 @@ def _compare_reference(
                 Image.open(reference_by_name[name]) as reference_image,
             ):
                 _require(
-                    np.array_equal(np.asarray(candidate_image), np.asarray(reference_image)),
+                    np.array_equal(
+                        np.asarray(candidate_image), np.asarray(reference_image)
+                    ),
                     f"Candidate plot pixels differ from reference for {name}.",
                 )
             compared.append(name)
     else:
         plot_comparison["reason"] = "Reference run contains no PNG plots."
     return {
-        "dataset_identical": dataset_identical,
+        "dataset_identical": numeric_arrays_identical
+        and not source_provenance_differences,
+        "numeric_arrays_identical": numeric_arrays_identical,
+        "metadata_identical": not source_provenance_differences,
+        "source_provenance_differences": source_provenance_differences,
         "dataset_scientifically_equivalent": True,
         "relative_tolerance": REFERENCE_RELATIVE_TOLERANCE,
         "variables": comparisons,
@@ -653,7 +696,7 @@ def main() -> int:
             expected_cache=args.expected_cache,
             reference_dir=args.reference_run_dir,
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - CLI boundary preserves a failure report.
         report = {
             "passed": False,
             "profile": args.profile,
@@ -665,7 +708,9 @@ def main() -> int:
         status = 0
 
     args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    args.report.write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
     print(json.dumps(report, indent=2, sort_keys=True))
     return status
 
