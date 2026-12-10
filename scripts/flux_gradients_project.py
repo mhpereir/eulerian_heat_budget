@@ -632,6 +632,31 @@ def prepare_worker_scratch(paths: ProjectPaths, action: str, job_id: str) -> Pat
     return scratch
 
 
+def configure_worker_threads(action, settings):
+    """Limit Dask to the CPUs reserved on the worker's PBS node."""
+    import dask
+
+    kind = {
+        "retrieve": "retrieval",
+        "consolidate": "consolidation",
+        "validate": "validation",
+    }.get(action, action)
+    selection = settings["resources"][kind]["select"]
+    match = re.fullmatch(r"[1-9]\d*:ncpus=([1-9]\d*):mem=[1-9]\d*(?:gb|mb)", selection)
+    if match is None:
+        raise ValueError(
+            "Worker resources must declare positive node, CPU and memory counts."
+        )
+    workers = int(match.group(1))
+    os.environ["DASK_NUM_WORKERS"] = str(workers)
+    dask.config.set({"num_workers": workers})
+    print(
+        json.dumps({"dask_num_workers": workers, "resource_selection": selection}),
+        flush=True,
+    )
+    return workers
+
+
 def _worker(action, settings, campaign, paths, provenance):
     manifest = paths.cache / run_manifest.RESEARCH_MANIFEST_NAME
     if action in ("retrieve", "consolidate"):
@@ -658,6 +683,7 @@ def _worker(action, settings, campaign, paths, provenance):
                 raise ValueError(
                     "Worker comparison policy/environment differs from its reserved identity."
                 )
+    configure_worker_threads(action, settings)
     prepare_worker_scratch(paths, action, os.environ["PBS_JOBID"])
     if action == "consolidate":
         consolidate(paths.cache)

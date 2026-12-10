@@ -162,6 +162,9 @@ interface when that operation is needed, under a reviewed scheduler workflow.
 
 Workers require PBS, print commit/interpreter/host/job/path provenance, and
 recheck the settings and checkout. PBS logs stay in the new namespace.
+Workers set Dask's worker count from the role's recorded `ncpus` allocation,
+both for in-process operations and child Python processes, and print the limit.
+Threaded numerical libraries remain limited to one thread per Dask worker.
 The worker reserves a job-specific scratch directory under its research logs
 and records it before setting `TMPDIR`, `XDG_CACHE_HOME`, and `MPLCONFIGDIR`.
 Scratch directories are retained with their attempts; cleanup is a separate action.

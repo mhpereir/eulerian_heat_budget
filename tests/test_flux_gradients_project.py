@@ -53,6 +53,36 @@ def test_isolated_paths_and_allowlisted_environment(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
+    "action,kind,cpus",
+    [
+        ("retrieve", "retrieval", 2),
+        ("consolidate", "consolidation", 1),
+        ("validate", "validation", 2),
+        ("budget", "budget", 4),
+    ],
+)
+def test_worker_threads_follow_role_allocation(
+    tmp_path, monkeypatch, action, kind, cpus
+):
+    import dask
+
+    _, _, configuration, _, _ = settings(tmp_path)
+    configuration["resources"][kind]["select"] = f"1:ncpus={cpus}:mem=8gb"
+    monkeypatch.setenv("DASK_NUM_WORKERS", "99")
+    monkeypatch.setitem(dask.config.config, "num_workers", 99)
+    assert project.configure_worker_threads(action, configuration) == cpus
+    assert dask.config.get("num_workers") == cpus
+    assert project.os.environ["DASK_NUM_WORKERS"] == str(cpus)
+
+
+def test_worker_rejects_zero_cpu_allocation(tmp_path):
+    _, _, configuration, _, _ = settings(tmp_path)
+    configuration["resources"]["budget"]["select"] = "1:ncpus=0:mem=8gb"
+    with pytest.raises(ValueError, match="positive"):
+        project.configure_worker_threads("budget", configuration)
+
+
+@pytest.mark.parametrize(
     "case",
     [
         "old_root",
