@@ -295,9 +295,61 @@ def _configuration(environ=os.environ):
             raise ValueError(f"{kind} must declare walltime.")
     if type(settings["max_parallel"]) is not int or settings["max_parallel"] < 1:
         raise ValueError("max_parallel must be a positive integer.")
-    if type(settings["calculation"]["use_surface_variables"]) is not bool:
-        raise ValueError("Calculation surface gate must be explicitly true or false.")
+    resolve_calculation_settings(
+        settings["calculation"], campaign.staging_spec.cube_mode
+    )
     return settings_file, digest, settings, campaign, paths
+
+
+def resolve_calculation_settings(calculation, cube_mode):
+    """Validate immutable research settings and resolve the per-method contract."""
+    from src.gradient_advection import comparison_metadata
+    from src.specs import AdvectionComparisonSpec, GradientAdvectionSpec
+
+    if "advection_comparison" in calculation:
+        allowed = {
+            "advection_comparison",
+            "vertical_gradient_method",
+            "diagnostic_plots",
+        }
+        if set(calculation) - allowed:
+            raise ValueError(
+                "Comparison uses per-method settings; omit the legacy surface gate."
+            )
+        if cube_mode != "full-cube":
+            raise ValueError("The advection comparison requires full-cube staging.")
+        spec = AdvectionComparisonSpec(
+            preset=calculation["advection_comparison"],
+            gradient=GradientAdvectionSpec(
+                vertical_method=calculation.get("vertical_gradient_method", "Q")
+            ),
+        )
+        resolved = comparison_metadata(spec)
+        arguments = [
+            "--advection-comparison",
+            spec.preset,
+            "--vertical-gradient-method",
+            "Q",
+        ]
+    else:
+        if set(calculation) - {"use_surface_variables", "diagnostic_plots"}:
+            raise ValueError("Unknown legacy calculation settings.")
+        gate = calculation.get("use_surface_variables")
+        if type(gate) is not bool:
+            raise ValueError(
+                "Calculation surface gate must be explicitly true or false."
+            )
+        resolved = {"use_surface_variables": gate}
+        arguments = [
+            "--use-surface-variables" if gate else "--no-use-surface-variables"
+        ]
+        if gate:
+            arguments += ["--surface-variable-mode", "combined"]
+    plots = calculation.get("diagnostic_plots", False)
+    if type(plots) is not bool:
+        raise ValueError("diagnostic_plots must be explicitly true or false.")
+    arguments.append("--diagnostic-plots" if plots else "--no-diagnostic-plots")
+    return resolved, arguments
 
 
 def _domain_args(campaign):
@@ -543,6 +595,10 @@ def _submit(action, settings_file, digest, settings, campaign, paths, provenance
         "created_at": run_manifest.utc_now(),
         "dependency": dependency,
     }
+    if "advection_comparison" in settings["calculation"]:
+        record["resolved_calculation"], _ = resolve_calculation_settings(
+            settings["calculation"], campaign.staging_spec.cube_mode
+        )
     record_path = destination / "research_execution.json"
     atomic_write_json(record_path, record)
     record["job_id"] = qsub(kind, yearly=kind == "budget", dependency=dependency)
@@ -594,6 +650,14 @@ def _worker(action, settings, campaign, paths, provenance):
             or execution["paths"] != paths.to_mapping()
         ):
             raise ValueError("Worker execution differs from its reserved run identity.")
+        if "advection_comparison" in settings["calculation"]:
+            resolved, _ = resolve_calculation_settings(
+                settings["calculation"], campaign.staging_spec.cube_mode
+            )
+            if execution.get("resolved_calculation") != resolved:
+                raise ValueError(
+                    "Worker comparison policy/environment differs from its reserved identity."
+                )
     prepare_worker_scratch(paths, action, os.environ["PBS_JOBID"])
     if action == "consolidate":
         consolidate(paths.cache)
@@ -680,7 +744,9 @@ def _worker(action, settings, campaign, paths, provenance):
         )
         # Revalidate the full immutable campaign and payloads before calculation.
         validate_consolidated_campaign(paths.cache)
-        gate = settings["calculation"]["use_surface_variables"]
+        _, calculation_arguments = resolve_calculation_settings(
+            settings["calculation"], campaign.staging_spec.cube_mode
+        )
         command = [
             sys.executable,
             str(paths.project / "scripts/run_budget.py"),
@@ -691,12 +757,9 @@ def _worker(action, settings, campaign, paths, provenance):
             str(paths.cache),
             "--output-root",
             str(paths.output / str(year)),
-            "--no-diagnostic-plots",
             "--write-netcdf",
-            "--use-surface-variables" if gate else "--no-use-surface-variables",
+            *calculation_arguments,
         ]
-        if gate:
-            command += ["--surface-variable-mode", "combined"]
         subprocess.run(command, cwd=paths.project, check=True)
 
 

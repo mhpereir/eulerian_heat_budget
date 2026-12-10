@@ -219,8 +219,12 @@ the project execution adapter. Read the
 before changing scientific calculations.
 
 Both new staging modes retrieve all three surface fields; calculation controls
-their use separately. Numerical reconstruction and derivative decisions remain
-deferred. Keep the inherited face-flux calculation as the default.
+their use separately. The explicit comparison preset implements the accepted
+NumPy Q method and surface proxies without height corrections. Read the
+[gradient implementation plan](docs/flux-gradients-comparison/gradient-advection-implementation-plan.md)
+and [validation record](docs/flux-gradients-comparison/gradient-advection-validation.md)
+before changing these operators. Method I and more complex terrain schemes
+remain deferred. Keep the inherited face-flux calculation as the default.
 
 Future research execution uses the dedicated `ehb-flux-gradients-comparison/`
 Venus workspace and an explicit research context. Preserve the original

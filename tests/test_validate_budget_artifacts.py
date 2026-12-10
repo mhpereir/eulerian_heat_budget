@@ -91,7 +91,14 @@ def _write_run(tmp_path, profile_name, *, commit="a" * 40):
     return run_dir, cache, commit
 
 
-@pytest.mark.parametrize("profile_name", sorted(validator.PROFILES))
+@pytest.mark.parametrize(
+    "profile_name",
+    sorted(
+        name
+        for name, profile in validator.PROFILES.items()
+        if not profile.advection_comparison
+    ),
+)
 def test_validate_run_accepts_complete_profile(tmp_path, profile_name):
     run_dir, cache, commit = _write_run(tmp_path, profile_name)
 

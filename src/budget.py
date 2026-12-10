@@ -8,12 +8,13 @@ High-level orchestration (no I/O):
 
 import os
 import time
+from dataclasses import dataclass
 
 import numpy as np
 import xarray as xr
 
 from . import grid, plot_diagnostics, terms, weights
-from .specs import DomainSpec, SurfaceBehaviour
+from .specs import AdvectionComparisonSpec, DomainSpec, SurfaceBehaviour
 
 
 def timed_compute(name, obj):
@@ -42,29 +43,34 @@ def describe_xarray(name, obj):
             print(f"  ntasks={len(arr.__dask_graph__())}")
 
 
-def calculate_budget(
-    ds_domain: xr.Dataset,
-    ds_halo: xr.Dataset,
-    DomainSpecs: DomainSpec,
-    SurfaceSpecs: SurfaceBehaviour,
-    integral_diagnostics_flag: bool,
-    plot_dir: str,
-    plot_flag: bool,
-    *,
-    benchmark_ds: xr.Dataset | None = None,
-    test_constant_T: bool = False,
-) -> xr.Dataset:
+@dataclass(frozen=True)
+class BudgetContext:
+    """Common geometry, mean, storage and compression for every estimate."""
 
-    plot_diag_path = os.path.join(plot_dir, "diagnostics")
+    ds_horizontal_cell_areas: xr.DataArray
+    ds_cell_areas: xr.Dataset
+    ds_cell_volumes: xr.DataArray
+    ds_weights_volumes: xr.DataArray
+    ds_weights_areas: xr.Dataset
+    d_dt_T: xr.DataArray
+    domain_volume: xr.DataArray
+    dV_dt: xr.DataArray
+    domain_volume_true: xr.DataArray
+    dV_dt_true: xr.DataArray
+    T_domain_avg: xr.DataArray
+    dT_dt: xr.DataArray
+    dT_dt_2: xr.DataArray
+    volume_change_storage_term: xr.DataArray
+    adiabatic_term: xr.DataArray
 
+
+def build_budget_context(ds_domain, ds_halo, DomainSpecs, SurfaceSpecs):
     print("Calculating cell areas")
-    # Construct integand cell areas and weights for integration
     ds_horizontal_cell_areas = grid.get_horizontal_cell_areas(ds_domain).astype(
         "float64"
     )
     ds_vertical_cell_areas = grid.get_vertical_cell_areas(ds_halo).astype("float64")
 
-    # combine east, west, south, north + top (and bottom)
     ds_cell_areas = xr.merge(
         [ds_horizontal_cell_areas, ds_vertical_cell_areas],
         compat="override",
@@ -84,22 +90,6 @@ def calculate_budget(
         [ds_weights_horizontal, ds_weights_vertical], compat="override", join="outer"
     )
 
-    # describe_xarray("ds_horizontal_cell_areas", ds_horizontal_cell_areas)
-    # describe_xarray("ds_vertical_cell_areas", ds_vertical_cell_areas)
-    # describe_xarray("ds_cell_volumes", ds_cell_volumes)
-    # describe_xarray("ds_weights_horizontal", ds_weights_horizontal)
-    # describe_xarray("ds_weights_vertical", ds_weights_vertical)
-    # describe_xarray("ds_weights_volumes", ds_weights_volumes)
-
-    # timed_compute("horizontal areas", ds_horizontal_cell_areas)
-    # timed_compute("vertical areas", ds_vertical_cell_areas)
-    # timed_compute("cell volumes", ds_cell_volumes)
-    # timed_compute("horizontal weights", ds_weights_horizontal)
-    # timed_compute("vertical weights", ds_weights_vertical)
-    # timed_compute("volume weights", ds_weights_volumes)
-
-    # exit(0)
-
     print("Calculating budget terms...")
     print("\t Calculating storage term")
     d_dt_T = terms.compute_storage(
@@ -117,8 +107,6 @@ def calculate_budget(
     dV_dt_true = terms.compute_time_derivative(domain_volume_true).rename("dV_dt_true")
 
     print("\t Calculating domain average temperature and its time derivative")
-    # extra terms:
-    # average T over the domain for each time step
     T_domain_avg = terms.compute_T_domain_average(
         ds_domain["T"], domain_volume, ds_cell_volumes, ds_weights_volumes, DomainSpecs
     )
@@ -137,113 +125,82 @@ def calculate_budget(
         "formula": "T_domain_avg * dV_dt",
     }
 
-    print("\t Preparing advective term")
-    # logic to distinguish between normal calculation and test with constant T field
-    # (to see if advection error matches estimate from mass continuity)
-    # within test, set T to domain average (constant),
-    # so that any spatial anomalies are removed and only the advective error
-    # from mass continuity remains
-
-    # # advection domain vars
-    # domain_vars = ["T"]
-    # halo_vars   = ["T", "u", "v", "w", "sp"]
-    # if not test_constant_T:
-
-    #     if SurfaceSpecs.use_surface_variables:
-    #         domain_vars += ["T2m"]
-    #         halo_vars   += ["T2m", "u10", "v10"]
-
-    #     ds_domain_adv_base = ds_domain[domain_vars] # reduced dataset for advection term calculation (only includes variables needed for advection, and only at levels needed for advection)
-    #     ds_halo_adv_base   = ds_halo[halo_vars]
-
-    #     assign_domain = {"T": ds_domain_adv_base["T"] - T_domain_avg}
-    #     assign_halo   = {"T": ds_halo_adv_base["T"] - T_domain_avg}
-
-    #     if SurfaceSpecs.use_surface_variables:
-    #         assign_domain["T2m"] = ds_domain_adv_base["T2m"] - T_domain_avg
-    #         assign_halo["T2m"]   = ds_halo_adv_base["T2m"] - T_domain_avg
-
-    #     ds_domain_adv = ds_domain_adv_base.assign(**assign_domain) # type: ignore
-    #     ds_halo_adv   = ds_halo_adv_base.assign(**assign_halo) # type: ignore
-
-    # else:
-    #     # ds_domain_adv      = ds_domain.copy(deep=True)
-    #     # ds_domain_adv['T'] = xr.full_like(ds_domain['T'], np.nanmean(T_domain_avg)) # set T to constant value equal to domain average
-
-    #     # ds_halo_adv        = ds_halo.copy(deep=True)
-    #     # ds_halo_adv['T']   = xr.full_like(ds_halo['T'], np.nanmean(T_domain_avg)) # set T to constant value equal to domain average
-
-    #     ds_domain_adv      = ds_domain[domain_vars]
-    #     ds_halo_adv        = ds_halo[halo_vars]
-
-    #     if SurfaceSpecs.use_surface_variables:
-    #         ds_domain_adv = ds_domain_adv.assign(
-    #             T2m = xr.full_like(ds_domain["T2m"], np.nanmean(T_domain_avg)),
-    #         )
-
-    #         ds_halo_adv = ds_halo_adv.assign(
-    #             T2m = xr.full_like(ds_halo["T2m"], np.nanmean(T_domain_avg)),
-    #         )
-
-    # advection_terms = terms.compute_advective_term(ds_domain_adv, ds_halo_adv, ds_cell_areas, ds_weights_areas, DomainSpecs, SurfaceSpecs, integral_diagnostics_flag)
-    # #time crop advection
-    # advection_terms = advection_terms.sel(time=d_dt_T['time']).compute()  #dependency on this .sel.compute further down!!!
-
-    # advection domain vars
-    domain_vars = ["T"]
-    halo_vars = ["T", "u", "v", "w", "sp"]
-
-    if SurfaceSpecs.use_surface_variables:
-        domain_vars += ["T2m"]
-        halo_vars += ["T2m", "u10", "v10"]
-
-    # if not test_constant_T:
-
-    ds_domain_adv_base = ds_domain[domain_vars]
-    ds_halo_adv_base = ds_halo[halo_vars]
-
-    assign_domain = {"T": ds_domain_adv_base["T"] - T_domain_avg}
-    assign_halo = {"T": ds_halo_adv_base["T"] - T_domain_avg}
-
-    if SurfaceSpecs.use_surface_variables:
-        assign_domain["T2m"] = ds_domain_adv_base["T2m"] - T_domain_avg
-        assign_halo["T2m"] = ds_halo_adv_base["T2m"] - T_domain_avg
-
-    ds_domain_adv = ds_domain_adv_base.assign(**assign_domain)  # type: ignore
-    ds_halo_adv = ds_halo_adv_base.assign(**assign_halo)  # type: ignore
-
-    # else:
-    #     ds_domain_adv = ds_domain[domain_vars]
-    #     ds_halo_adv   = ds_halo[halo_vars]
-
-    #     assign_domain = {"T": ds_domain_adv_base["T"] - T_domain_avg}
-    #     assign_halo   = {"T": ds_halo_adv_base["T"] - T_domain_avg}
-
-    #     if SurfaceSpecs.use_surface_variables:
-    #         ds_domain_adv = ds_domain_adv.assign(
-    #             T2m=xr.full_like(ds_domain["T2m"], T_domain_avg.mean(dim="time", skipna=True).compute().item()),
-    #         )
-    #         ds_halo_adv = ds_halo_adv.assign(
-    #             T2m=xr.full_like(ds_halo["T2m"], T_domain_avg.mean(dim="time", skipna=True).compute().item()),
-    #         )
-
-    print("\t\t Preparing advective faces")
-    ds_domain_adv_trim, ds_faces = terms.prepare_advective_faces(
-        ds_domain_adv,
-        ds_halo_adv,
-        DomainSpecs,
-        SurfaceSpecs,
-        integral_diagnostics_flag=integral_diagnostics_flag,
+    adiabatic_term = terms.compute_adiabatic_term(
+        ds_domain[["T", "w"]], ds_cell_volumes, ds_weights_volumes, DomainSpecs
+    ).sel(time=d_dt_T.time)
+    return BudgetContext(
+        ds_horizontal_cell_areas,
+        ds_cell_areas,
+        ds_cell_volumes,
+        ds_weights_volumes,
+        ds_weights_areas,
+        d_dt_T,
+        domain_volume,
+        dV_dt,
+        domain_volume_true,
+        dV_dt_true,
+        T_domain_avg,
+        dT_dt,
+        dT_dt_2,
+        volume_change_storage_term,
+        adiabatic_term,
     )
 
-    print("\t\t Computing advective term")
-    advection_terms = terms.compute_advective_term(
-        ds_domain_adv_trim,
-        ds_faces,
+
+def calculate_budget(
+    ds_domain: xr.Dataset,
+    ds_halo: xr.Dataset,
+    DomainSpecs: DomainSpec,
+    SurfaceSpecs: SurfaceBehaviour,
+    integral_diagnostics_flag: bool,
+    plot_dir: str,
+    plot_flag: bool,
+    *,
+    benchmark_ds: xr.Dataset | None = None,
+    test_constant_T: bool = False,
+    comparison: AdvectionComparisonSpec | None = None,
+    gradient_support: xr.Dataset | None = None,
+) -> xr.Dataset:
+
+    if comparison is not None:
+        if (
+            SurfaceSpecs.use_surface_variables
+            or SurfaceSpecs.surface_variable_mode not in (None, "none")
+        ):
+            raise ValueError("Comparison requires the legacy default surface gate off.")
+        if gradient_support is None:
+            raise ValueError("Comparison requires an explicit gradient support view.")
+        if not integral_diagnostics_flag:
+            raise ValueError("Comparison requires face diagnostics.")
+        from .gradient_advection import validate_comparison_inputs
+
+        validate_comparison_inputs(ds_domain, ds_halo, gradient_support, DomainSpecs)
+
+    plot_diag_path = os.path.join(plot_dir, "diagnostics")
+
+    context = build_budget_context(ds_domain, ds_halo, DomainSpecs, SurfaceSpecs)
+    ds_horizontal_cell_areas = context.ds_horizontal_cell_areas
+    ds_cell_areas = context.ds_cell_areas
+    ds_weights_areas = context.ds_weights_areas
+    d_dt_T = context.d_dt_T
+    domain_volume = context.domain_volume
+    dV_dt = context.dV_dt
+    domain_volume_true = context.domain_volume_true
+    dV_dt_true = context.dV_dt_true
+    T_domain_avg = context.T_domain_avg
+    dT_dt = context.dT_dt
+    dT_dt_2 = context.dT_dt_2
+    volume_change_storage_term = context.volume_change_storage_term
+    adiabatic_term = context.adiabatic_term
+    advection_terms = terms.calculate_face_advection(
+        ds_domain,
+        ds_halo,
+        T_domain_avg,
         ds_cell_areas,
         ds_weights_areas,
         DomainSpecs,
-        integral_diagnostics_flag,
+        SurfaceSpecs,
+        diagnostics=integral_diagnostics_flag,
     )
 
     if plot_flag:
@@ -275,16 +232,6 @@ def calculate_budget(
     advection_error = (
         advection_terms["net_mass_advection"] - dV_dt
     ) * T_scale  # mass * K
-
-    print("\t Calculating adiabatic term")
-    ds_domain_adiab = ds_domain[
-        ["T", "w"]
-    ]  # reduced dataset for adiabatic term calculation (only needs T and w)
-    adiabatic_term = terms.compute_adiabatic_term(
-        ds_domain_adiab, ds_cell_volumes, ds_weights_volumes, DomainSpecs
-    )
-    # time crop adiabatic
-    adiabatic_term = adiabatic_term.sel(time=d_dt_T["time"])
 
     # compute the residual term (diabatic term) from the scalar net advection term
     diabatic_term = terms.compute_diabatic_term(
@@ -381,6 +328,22 @@ def calculate_budget(
             compat="equals",
             join="exact",
         ).compute()
+
+    if comparison is not None:
+        from .gradient_advection import assemble_advection_comparison
+
+        out = assemble_advection_comparison(
+            out,
+            ds_domain,
+            ds_halo,
+            gradient_support,
+            DomainSpecs,
+            SurfaceSpecs,
+            context,
+            comparison,
+        ).compute()
+        if plot_flag:
+            plot_diagnostics.plot_advection_comparison(out, plot_diag_path)
 
     print("Plotting diagnostics...")
     if plot_flag:

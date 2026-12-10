@@ -102,6 +102,18 @@ def build_arg_parser(
     )
 
     if include_surface_controls:
+        parser.add_argument(
+            "--advection-comparison",
+            choices=("flux-gradient-surface",),
+            default=None,
+            help="Compare both legacy flux estimates with surface-aware gradient Q; requires a full cube.",
+        )
+        parser.add_argument(
+            "--vertical-gradient-method",
+            choices=("Q",),
+            default=None,
+            help="Vertical method for the explicit comparison (Q only; I is deferred).",
+        )
         surface_var_group = parser.add_mutually_exclusive_group()
         surface_var_group.add_argument(
             "--use-surface-variables",

@@ -147,6 +147,7 @@ def write_run_info(
         "cli_args": dict(cli_args),
     }
 
+    _record_comparison_settings(payload, cli_args)
     metadata_path = Path(paths.metadata_path)
     metadata_path.write_text(
         json.dumps(payload, indent=2, default=_json_default) + "\n"
@@ -230,6 +231,7 @@ def write_production_manifest(
         "cli_args": dict(cli_args),
     }
 
+    _record_comparison_settings(payload, cli_args)
     manifest_path.write_text(
         json.dumps(payload, indent=2, default=_json_default) + "\n"
     )
@@ -306,3 +308,19 @@ def _is_runtime_source_change(path: str) -> bool:
     if any(part == "__pycache__" for part in candidate.parts):
         return False
     return candidate.suffix != ".pyc"
+
+
+def _record_comparison_settings(payload, cli_args):
+    preset = cli_args.get("advection_comparison")
+    if preset is not None:
+        from .gradient_advection import comparison_metadata
+        from .specs import AdvectionComparisonSpec, GradientAdvectionSpec
+
+        specification = AdvectionComparisonSpec(
+            gradient=GradientAdvectionSpec(
+                vertical_method=cli_args.get("vertical_gradient_method") or "Q"
+            ),
+            preset=preset,
+        )
+        payload["advection_comparison"] = comparison_metadata(specification)
+        payload["input_requirements"] = asdict(specification.input_requirements)

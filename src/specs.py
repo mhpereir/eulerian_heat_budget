@@ -11,7 +11,7 @@ This is the home for “what the domain means” and should stay free of I/O and
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from . import config
@@ -57,6 +57,47 @@ class InputRequirements:
 
 DEFAULT_STAGING_SPEC = StagingSpec()
 DEFAULT_INPUT_REQUIREMENTS = InputRequirements()
+
+
+@dataclass(frozen=True)
+class GradientAdvectionSpec:
+    """Versioned first experiment. Method I and height corrections are deferred."""
+
+    vertical_method: str = "Q"
+    horizontal_policy: str = "native_horizontal_with_terrain_exposure"
+    surface_proxy_policy: str = "near_surface_proxy"
+    surface_height_correction: str = "none"
+    minimum_surface_separation_pa: float = 1.0
+
+    def __post_init__(self) -> None:
+        for name, expected in (
+            ("vertical_method", "Q"),
+            ("horizontal_policy", "native_horizontal_with_terrain_exposure"),
+            ("surface_proxy_policy", "near_surface_proxy"),
+            ("surface_height_correction", "none"),
+        ):
+            if getattr(self, name) != expected:
+                raise ValueError(f"Unsupported {name}: {getattr(self, name)!r}")
+        if self.minimum_surface_separation_pa != 1.0:
+            raise ValueError("The Q-v1 surface donor separation is fixed at 1 Pa.")
+
+
+@dataclass(frozen=True)
+class AdvectionComparisonSpec:
+    """Explicit opt-in; legacy flux without surface data remains the default."""
+
+    gradient: GradientAdvectionSpec = field(default_factory=GradientAdvectionSpec)
+    preset: str = "flux-gradient-surface"
+
+    def __post_init__(self) -> None:
+        if self.preset != "flux-gradient-surface":
+            raise ValueError(f"Unsupported advection comparison: {self.preset!r}")
+
+    @property
+    def input_requirements(self) -> InputRequirements:
+        return InputRequirements(
+            winds="full", surface_fields=True, pressure_view="support"
+        )
 
 
 @dataclass(frozen=True)

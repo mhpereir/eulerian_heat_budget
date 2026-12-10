@@ -14,6 +14,7 @@ Contract requirement: `io.py` is where any renaming between external conventions
 """
 
 import time
+from dataclasses import replace
 
 import xarray as xr
 from zarr.storage import FsspecStore
@@ -34,12 +35,17 @@ def load_dataset(
     requirements = requirements or specs.InputRequirements(
         surface_fields=SurfaceSpecs.use_surface_variables
     )
-    if requirements.surface_fields != SurfaceSpecs.use_surface_variables:
-        raise ValueError("Input surface requirements must agree with SurfaceBehaviour.")
+    if SurfaceSpecs.use_surface_variables and not requirements.surface_fields:
+        raise ValueError(
+            "Input requirements omit surface fields needed by SurfaceBehaviour."
+        )
+    loading_surface = replace(
+        SurfaceSpecs, use_surface_variables=requirements.surface_fields
+    )
     if source_cfg.kind == "local_era5":
-        ds = _load_local_era5(source_cfg, SurfaceSpecs)
+        ds = _load_local_era5(source_cfg, loading_surface)
     elif source_cfg.kind == "arco_era5":
-        ds = _load_arco_era5(source_cfg, SurfaceSpecs)
+        ds = _load_arco_era5(source_cfg, loading_surface)
     elif source_cfg.kind == "staged_arco_cache":
         if request is None:
             raise ValueError("staged_arco_cache data source requires a DomainRequest.")
@@ -49,7 +55,7 @@ def load_dataset(
     closer = ds.close
     try:
         ds = standardize_era5_dataset(ds, source_cfg)
-        if source_cfg.kind == "staged_arco_cache":
+        if source_cfg.kind == "staged_arco_cache" or requirements.winds == "full":
             validate.validate_input_requirements(ds, request, requirements)
         ds.set_close(closer)
         return ds

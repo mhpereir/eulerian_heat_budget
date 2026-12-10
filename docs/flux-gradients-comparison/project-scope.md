@@ -1,10 +1,13 @@
 # Flux-integral and volume-gradient advection comparison
 
-Status: scope draft, updated 2026-12-05. This document records the project
+Status: scope draft, updated 2026-12-10. This document records the project
 direction before calculation changes. Proposed experiments and acceptance
 thresholds must be finalized before the corresponding scientific runs.
-The [staging implementation plan](staging-implementation-plan.md) is the
-primary agent resource for the next retrieval and loading changes.
+The [gradient implementation plan](gradient-advection-implementation-plan.md)
+is the primary agent resource for the next calculation changes. The
+[staging implementation plan](staging-implementation-plan.md) records the
+implemented retrieval and loading contract; see the completed
+[ERA5 acceptance](era5-acceptance-results.md).
 
 ## 1. Motivation and project boundary
 
@@ -166,11 +169,21 @@ shared. Neither residual is a directly observed or modeled diabatic tendency.
 Smaller residual magnitude alone does not establish greater physical accuracy.
 The methods can agree while sharing an error.
 
-For a fully atmospheric fixed-pressure slab, $B'=0$. A slab intersecting
-terrain has a moving material boundary over part of its footprint. Clipped
-pressure depths, partial cells, and bottom-overflow settings require a
-boundary-motion calculation consistent with the represented volume. Derive
-and test those cases explicitly before applying the simple surface formula.
+For a fully atmospheric fixed-pressure slab, $B'=0$ and $D_t\mathcal V=0$,
+even when surface pressure varies below it; retain its existing open-bottom
+flux. For a fully represented surface-following volume with fixed atmospheric
+top, verify $D_t\mathcal V=\sum_i A_iD_t p_{s,i}$ using the same geometry and
+time stencil.
+
+User decision, 2026-12-10:
+[NUM-05-D2](numerical-design-questions.md#num-05-d2-limit-initial-boundary-geometries)
+limits the initial comparison to these two cases. Use simple guards over all
+required samples, including time-difference endpoints, and preserve the
+centered-hourly time convention. Terrain-intersecting fixed slabs, control-
+boundary crossings and actually capped surface volumes require separate
+formulations and are deferred; they do not justify adding general crossing
+quadrature to the first implementation. Surface-following partial cells and
+their native-center donor switches remain in scope.
 
 Within each paired comparison, calculate storage and compression once and
 reuse them. Retain the same input samples, constants, geometry, pressure
@@ -221,7 +234,10 @@ native level on each side of the overlap selection, clipped at the 1000 and
 unpadded core view for integration. The guard applies to sample centers and
 does not change surface pressure, cell bounds, or bottom-overflow behavior.
 These acquisition and loading changes are implemented locally; see the
-[validation record](staging-validation.md). Real-data acceptance remains pending.
+[validation record](staging-validation.md) and
+[paired ERA5 acceptance](era5-acceptance-results.md). Those accepted staging
+results do not validate the new gradient calculation; see its separate
+[implementation and validation record](gradient-advection-validation.md).
 
 The base staged cache stores full selected `T`, `w`, and `sp`, but compact
 `u_wall` and `v_wall` fields. Its canonical reconstruction can contain missing
@@ -245,12 +261,13 @@ do not manufacture hourly data by time interpolation or timestamp relabeling.
 ### 3.3 Separate geometry, stencils, and surface information
 
 The [numerical-design register](numerical-design-questions.md) records the
-unresolved choice of surface sample locations, three-point versus two-point
-derivatives, collocation and quadrature, and the surface-anomaly estimator.
-It distinguishes a cut cell containing a valid pressure-level center from
-an occupied part of the next lower cell whose center is underground. These
-questions are deferred numerical work; staging must not settle them through
-blending, regridding, or donor replacement.
+surface sample locations, three-point versus two-point derivatives, collocation
+and quadrature, and surface-anomaly questions. The
+[gradient implementation plan](gradient-advection-implementation-plan.md) now
+proposes their numerical treatment and identifies remaining decisions. Both
+distinguish a cut cell containing a valid pressure-level center from an occupied
+part of the next lower cell whose center is underground. Staging preserves raw
+samples; reconstruction belongs in the calculation layer.
 
 The initial test progression is:
 
@@ -268,10 +285,18 @@ so independent heat-budget error can be evaluated. Include nonzero $B'$ cases;
 constant temperature alone cannot exercise that correction.
 
 Keep the inherited pressure-level-only calculation as one reference variant,
-including its current behavior for finite underground values. Compare it with
-explicit atmospheric-only derivative and reconstruction choices. A one-sided
-or reconstructed stencil can avoid underground values, but its integration
-weights and representation of a partial cell must be tested together.
+including its current behavior for finite underground values. User decision,
+2026-12-10: initially use ISCA-EHB-style native horizontal gradients, including
+finite underground dependencies, and quantify their affected occupied volume,
+signed budget contribution and absolute-contribution percentage as proximate
+error estimates. Retain the planned surface-aware vertical gradients. See
+[NUM-02-D2](numerical-design-questions.md#num-02-d2-test-simple-horizontal-gradients-before-terrain-reconstruction)
+and [implementation plan section 3.5](gradient-advection-implementation-plan.md#35-horizontal-terrain-boundaries-need-their-own-treatment).
+Assess these indicators alongside flux-gradient and other numerical
+sensitivities before implementing more complex horizontal reconstruction.
+They are not measured errors or bounds. Atmospheric-only horizontal stencils
+remain later named sensitivities whose weights and partial-cell representation
+must be tested together.
 Masking values and silently integrating the remaining fraction is insufficient.
 
 Both wall interpolation and volume derivatives require a record of all donor
@@ -281,7 +306,34 @@ wall occupancy separately. A finite pressure-level value is not proof that it
 is atmospheric. Review the ISCA-EHB deepest-above-ground donor treatment as a
 named candidate, not as an inherited baseline assumption.
 
-The planned surface-information comparison includes:
+The user selected three primary estimates on 2026-12-08:
+
+| Primary estimate | Surface treatment |
+| --- | --- |
+| Legacy flux, $A_{F0}$ | Surface variables disabled, preserving production behavior |
+| Legacy flux with surface information, $A_{Fs}$ | Existing combined temperature/wind adjustment |
+| Gradient with surface information, $G_h+G_v+B'$ | Surface information enabled by default with an explicit reconstruction |
+
+All three share $S$, $C$, $\overline T$ and geometry. Preserve $A_{F0}$ and
+its residual as the default public budget outputs, and add the other two
+estimates and residuals with explicit names. A full-cube load alone does not
+switch the numerical method. The earlier small effect of the legacy surface
+option is a motivation for testing, not acceptance of its reconstruction.
+
+On 2026-12-10 the user selected NumPy-based method Q first and deferred I until
+the rest of the pipeline works; see
+[NUM-02-D3](numerical-design-questions.md#num-02-d3-implement-numpy-method-q-first).
+The initial comparison therefore has three estimates. The second gradient
+method requested in NUM-02-D1 remains a later sensitivity, with compatible
+interval gradients and integration proposed for I.
+
+When I is added, keep B', S, C, the mean and physical domain common, and
+initially share the native horizontal calculation to isolate vertical-method
+sensitivity. Record reconstruction, velocity-placement and quadrature changes.
+Conservative identities remain distinct from independent accuracy evidence;
+the fully compatible horizontal extension is deferred.
+
+The earlier temperature/wind separation remains a later sensitivity matrix:
 
 | Variant | Surface temperature information | Surface horizontal winds |
 | --- | --- | --- |
@@ -290,16 +342,18 @@ The planned surface-information comparison includes:
 | Wind sensitivity | Retain reference treatment | Add `u10`/`v10` |
 | Combined sensitivity | Add `T2m` | Add `u10`/`v10` |
 
-This is a proposed experiment matrix, not a claim that separate switches
-already exist. The inherited surface-variable flag adjusts temperature and
-winds together. Specify independently how each candidate affects wall values,
+This sensitivity matrix is additional to the three primary estimates; it is
+not a claim that separate temperature/wind switches already exist. The
+inherited surface-variable flag adjusts temperature and winds together. Specify independently how each candidate affects wall values,
 volume-gradient reconstruction, and $T'_s$ in $B'$. Hold the surface-anomaly
 reconstruction used in $B'$ fixed while isolating another effect, then test
 its sensitivity separately.
 
 `T2m` and 10 m winds are near-surface diagnostics at different heights. They
 are not automatically the temperature and fluid velocity exactly at $p_s$.
-Document their use as reconstruction inputs, including assumptions and limits.
+The accepted NUM-01-D1 baseline assigns the surface proxies to p_s without
+height corrections, explicitly treating the 10 m winds as surface values.
+Keep their original height metadata and record that numerical assumption.
 Adding them does not guarantee improved closure. During the advection-only
 sensitivities, keep $S$, $C$, and $\overline T$ fixed. A later change to the
 volume temperature representation is a distinct experiment with its own
@@ -414,10 +468,13 @@ center before launching them.
    settings, artifacts, and reference checks.
 3. **Input staging:** implement the two-mode/raw-surface contract through the
    function-level handoffs in the staging plan, with legacy compatibility and
-   separate Venus execution paths. Numerical choices remain deferred.
-4. **Parallel method:** add only the required gradient and boundary operators,
-   with analytic tests and unchanged reference storage, compression, and
-   default face-flux behavior.
+   separate Venus execution paths. Calculation policies belong to the
+   gradient implementation plan, not acquisition preprocessing.
+4. **Parallel method:** implement the NumPy Q gradient and boundary operators,
+   developing deterministic tests for each section while preserving reference
+   storage, compression and default face-flux behavior. Defer I until this
+   pipeline works. Plan a separate follow-up audit of whether the tests guard
+   independent mathematical and physical expectations under NUM-04-D1.
 5. **Stage 1 evidence:** execute the agreed surface and resolution comparisons;
    document both passes and failures against predefined criteria.
 6. **Stage 2 evidence:** evaluate vertical cancellation and horizontal

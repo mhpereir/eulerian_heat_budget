@@ -3,8 +3,10 @@
 This adapter belongs to `project/flux-gradients-comparison`. Its Python
 preflight and submission code is in `scripts/flux_gradients_project.py`.
 The original production wrappers retain their branch and path guards.
-Local tests use fake Git and PBS responses. The initial Venus validation
-passed all 307 tests; paired real-data acceptance remains in progress.
+Local tests use fake Git and PBS responses. Paired staging acceptance is
+recorded in the [ERA5 acceptance results](../../docs/flux-gradients-comparison/era5-acceptance-results.md).
+The new gradient calculation has separate local validation and still needs
+queued ERA5 acceptance.
 
 ## Workspace and settings
 
@@ -86,8 +88,8 @@ longer accepts `--use-surface-variables`, `--no-use-surface-variables`, or
 `integration` acquires the core plus one native pressure neighbor on each
 side, clipped at 1000 and 1 hPa. `native-all` retains all 37 levels. The face
 budget receives the original core view in either case. New tiles require
-explicit, exact hourly acquisition bounds. Automatic seasonal time padding
-and numerical gradient operators are deferred.
+explicit, exact hourly acquisition bounds. Automatic seasonal time padding remains deferred. The calculation retains
+its centered hourly time stencil.
 
 The calculation gate defaults off. Enable it with `--use-surface-variables
 --surface-variable-mode combined`, or set `calculation.use_surface_variables`
@@ -95,6 +97,30 @@ to `true` in a fresh calculation settings file. This exercises the inherited
 surface treatment. It does not resolve the later surface reconstruction
 questions. Use a new run ID for every change in numerical settings; reuse the
 unchanged acquisition campaign.
+
+For the three-method comparison, use a full-cube campaign and replace that
+legacy calculation object with:
+
+```json
+{
+  "advection_comparison": "flux-gradient-surface",
+  "vertical_gradient_method": "Q",
+  "diagnostic_plots": true
+}
+```
+
+Do not include `use_surface_variables` with this preset. It always evaluates
+legacy surface off, legacy surface on, and surface-aware gradient Q, sharing
+storage and compression. The default output aliases remain legacy surface off.
+Method I is rejected. Preflight resolves the per-method metadata and workers
+verify it against the reserved execution identity, including the NumPy version.
+Use fresh immutable settings and run IDs. This change deploys no code and
+submits no jobs by itself.
+
+See the [gradient validation record](../../docs/flux-gradients-comparison/gradient-advection-validation.md)
+for numerical policies, local controls and comparison artifact profiles. New
+profiles validate stored artifacts and identities; scientific closure requires
+the separately declared real-data evaluation.
 
 ## Future submissions
 

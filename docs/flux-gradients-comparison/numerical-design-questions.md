@@ -1,10 +1,39 @@
-# Deferred numerical-design questions
+# Numerical-design questions and proposed resolutions
 
 Recorded 2026-12-04 from the user's requested surface and derivative concerns.
 These issues must be resolved in later numerical work, with analytic tests
 and explicit decisions. The current [staging implementation plan](staging-implementation-plan.md)
 preserves the raw information needed to investigate them and does not select
 an answer through preprocessing.
+
+Update, 2026-12-08: the user selected three primary estimates: legacy flux
+without surface variables, legacy flux with its existing surface treatment,
+and gradient advection with surface information enabled by default. The
+[gradient implementation plan](gradient-advection-implementation-plan.md) is the
+current function-level proposal for NUM-01 through NUM-05. It recommends
+three-point interior derivatives, explicit boundary reconstruction and occupied
+cell quadrature, while identifying policies that still need to be fixed and
+validated. The questions below remain the record of the original concerns;
+the staging acceptance did not resolve them scientifically.
+
+Update, 2026-12-09: [NUM-03-D1](#num-03-d1-accept-the-donor-switch-discontinuity-for-the-current-stage)
+records the user's acceptance, for the current stage, of the effective-value
+jump when an additional pressure-level center becomes an atmospheric donor.
+[NUM-05-D1](#num-05-d1-use-kinematic-fluid-omega-for-surface-advection) records
+the subsequent acceptance of the kinematic fluid-omega surface anchor.
+
+Update, 2026-12-10:
+[NUM-02-D2](#num-02-d2-test-simple-horizontal-gradients-before-terrain-reconstruction)
+selects native horizontal differencing with affected-volume/contribution
+indicators for the first experiment. Surface-aware vertical gradients remain
+planned; the more complex horizontal terrain reconstruction is deferred.
+[NUM-05-D2](#num-05-d2-limit-initial-boundary-geometries) subsequently limits
+the first boundary cases to fully atmospheric fixed slabs and fully
+represented surface-following domains, with simple volume/tendency checks.
+
+Further decisions, 2026-12-10: NUM-01-D1 adopts surface proxies without height
+corrections; NUM-02-D3 selects NumPy Q first and defers I; NUM-04-D1 records
+deterministic development tests and a later audit of their scientific coverage.
 
 The common definitions remain $T'=T-\overline T$,
 $G=G_h+G_v$, and $B'=\int_A T'_s q_s\,dA$. Compression uses full $T$.
@@ -30,8 +59,9 @@ method needs compatible temperature gradients, winds, and integration weights
 inside the represented atmosphere. A surface sample could constrain both
 reconstructions without being assigned the same numerical role in each.
 
-Later decisions must state the assumed location of each supplied value,
-whether it is reconstructed to a center or face, how it enters an average,
+NUM-01-D1 settles the initial vertical placement. Remaining reconstruction
+choices must state whether a value is used at a center or face, how it enters
+an average,
 and which two-column donors remain atmospheric. Preserve distinctions between
 temperature and wind reference heights. Do not describe a surface diagnostic
 as literally measured at a pressure-cell face merely because it is being used
@@ -41,14 +71,47 @@ Affected later code: `terms._adjust_surface_field()`,
 `terms.prepare_advective_faces()`, and future gradient/surface reconstruction
 operators. Retrieval stores original samples and source metadata only.
 
+### NUM-01-D1: use surface proxies without height corrections
+
+Status: user decision, 2026-12-10. Treat the 10 m winds as surface values and
+do not correct them for measurement height. Adopt the existing near_surface_proxy
+baseline for T2m/u10/v10 at $p=p_s$:
+
+$$
+T_s\approx T_{2m},\qquad u_s\approx u_{10},\qquad v_s\approx v_{10}.
+$$
+
+Assign the supplied values directly to the boundary reconstruction. The
+approximation signs describe their physical interpretation, not an extra
+numerical adjustment. Apply no log-wind, lapse-rate or pressure-height
+correction in this stage. Preserve the source height metadata and record
+the assumed reconstruction pressure separately.
+
+This does not turn the values into cell means or lateral-wall samples.
+Use them in the declared vertical profile, kinematic omega and B' while
+preserving both legacy face algorithms and the shared mean/S/C.
+
 ## NUM-02: three-point derivatives or two-point differences?
+
+Selected under NUM-02-D3 on 2026-12-10: use NumPy's derivative of a local
+quadratic through three valid point samples for the atmospheric interior.
+The explicit unequal-
+spacing coefficients, weighted-slope equivalent, units and accuracy limits are
+in [implementation plan section 3.3](gradient-advection-implementation-plan.md#33-interior-derivatives-and-available-support).
+Method Q is now the selected initial vertical policy. Its surface-profile
+and donor-conditioning details remain explicit implementation choices to test.
+[NUM-02-D1](#num-02-d1-add-a-second-gradient-method) records the subsequent
+request for a second gradient method and the compatible-interval proposal.
 
 The user's 2026-12-05 acquisition decision adds one native level on each side
 of the compact integration selection, clipped at ERA5's 1000/1 hPa endpoints.
 This provides raw support without choosing a derivative, midpoint grid, or
 surface reconstruction. An endpoint-clipped halo or an underground neighbor
-still requires an explicit numerical boundary treatment or coverage failure.
-No derivative scheme is selected by the staging plan. Evaluate at least:
+still requires an explicit numerical policy. NUM-02-D2 permits finite
+underground horizontal dependencies with exposure diagnostics initially;
+vertical reconstruction still requires atmospheric donors or coverage failure.
+No derivative scheme is selected by staging. The following table records
+alternatives considered; NUM-02-D3 now selects Q for the initial implementation:
 
 | Candidate | Location and consequences |
 | --- | --- |
@@ -79,6 +142,115 @@ Required later evidence: constant/linear/quadratic profiles on nonuniform
 levels, known advection and compression cases, boundary accuracy, refinement,
 chunk-boundary invariance, and the effect on the flux/gradient discrepancy.
 Specify horizontal and vertical stencil choices independently.
+
+### NUM-02-D1: add a second gradient method
+
+Status: user decision on scope, 2026-12-09. Include a second gradient method to
+test sensitivity to the numerical method. The user asked whether a conservative
+scheme could provide this alternative; the specific scheme is a recommendation
+for review, not yet a selected numerical implementation.
+
+Timing superseded by NUM-02-D3 on 2026-12-10: retain this sensitivity as a
+later objective, after the Q-based pipeline works. The proposal below is
+not an initial implementation or acceptance requirement.
+
+The recommended pair is:
+
+| Method | Evaluation and integration |
+| --- | --- |
+| Q: three-point quadratic | Point derivatives at native coordinates, with the declared point/cut-cell quadrature |
+| I: compatible intervals | Interval-average derivatives paired with velocity averaging and integration that satisfy a discrete integration-by-parts identity |
+
+The formulas, meaning of conservation, three-dimensional geometry requirements
+and function additions are in
+[implementation plan section 3.3](gradient-advection-implementation-plan.md#method-i-compatible-interval-gradients).
+A Gauss/finite-volume gradient alone does not make a variable-velocity
+advection product conservative. The derivative, velocity placement, metric
+factors, quadrature and boundary treatment must form a compatible operator.
+
+In that later phase, retain the two existing flux references and add the
+second gradient estimate alongside Q. Both variants use the same surface inputs,
+kinematic omega anchor, B', mean, S, C and physical domain. Record any
+method-specific reconstruction or quadrature changes explicitly. Additional
+input acquisition is not part of this decision.
+
+Measure local accuracy, refinement and surface sensitivity as well as closure.
+If the compatible method reproduces a boundary-flux identity by construction,
+label that a structural check. Do not derive its answer from a legacy flux
+minus B' or call built-in agreement independent scientific validation. Retain
+and report the discrete velocity-divergence contribution.
+
+### NUM-02-D2: test simple horizontal gradients before terrain reconstruction
+
+Status: user decision, accepted on 2026-12-10. The user explicitly limited
+this simplification to horizontal gradients and retained the planned
+surface-aware vertical gradients.
+
+Start with the ISCA-EHB native horizontal coordinate derivative at fixed
+pressure, with spherical metrics and the existing halo. Retain finite
+underground samples in the horizontal temperature/wind calculation and
+integrate using the shared occupied-volume weights. Record the policy as
+native_horizontal_with_terrain_exposure. Atmospheric-only one-sided
+horizontal stencils and local terrain fits are deferred until the first
+experiment has been assessed.
+
+Flag actual underground temperature donors, including halo donors, and
+underground nominal temperature/wind centers for occupied cells. Track
+directional masks and their union; an atmospheric center is not proof of an
+atmospheric stencil. Report at each budget time:
+
+- The union-mask affected occupied volume and its percentage of total volume.
+- Signed horizontal-advection contributions from affected and unaffected
+  cells, whose sum reproduces the full horizontal term.
+- Affected and total sums of absolute local horizontal contributions, with
+  their percentage ratio. Retain zonal/meridional contributions as well.
+
+The user accepts these as proximate error estimates for the first stage.
+Label them as affected-volume/contribution indicators, not measured errors or
+bounds. Preserve absolute sums before averaging, explicit denominators and
+undefined ratios. A signed ratio to net advection can exceed 100% or become
+singular and is optional, not the primary percentage.
+
+Compare the indicators with the flux-gradient discrepancy and independently
+estimated time-differencing/discrete-integration sensitivities using common
+units and a predeclared normalization. Their relative magnitude is an
+experimental question; no ERA5 result or tolerance is accepted here.
+
+Preserve surface-aware vertical reconstruction, the kinematic omega anchor,
+B', mean/S/C, geometry and both legacy face calculations. If I is added after
+Q under NUM-02-D3, first share the same horizontal result and interpret their
+difference as vertical-method sensitivity. A full three-dimensional compatible
+operator remains a later extension. Required positive-weight missing data
+still invalidate a result; permitting finite underground horizontal inputs
+does not authorize zero-filling or dropping occupied cells.
+
+The equations, proposed functions, output fields and synthetic-test matrix
+are specified in
+[implementation plan section 3.5](gradient-advection-implementation-plan.md#35-horizontal-terrain-boundaries-need-their-own-treatment).
+This decision supersedes the earlier blanket zero-underground-donor
+requirement only for the initial horizontal calculation.
+
+### NUM-02-D3: implement NumPy method Q first
+
+Status: user decision, 2026-12-10. Start with method Q using numpy.gradient.
+Defer method I until the rest of the calculation pipeline is working.
+The first comparison therefore contains the two legacy face estimates and Q,
+with no I result placeholders or required I-specific tests.
+
+Use actual pressure coordinates in Pa with an explicit pressure axis and
+edge_order=2 for supported profiles with at least three distinct nodes.
+The declared two-node linear boundary case is a separate reduced-order path.
+Atmospheric donor selection, surface reconstruction and missing-data checks
+remain necessary around NumPy; do not differentiate raw underground vertical
+samples merely because they are finite. The accepted horizontal exception
+in NUM-02-D2 remains independent.
+
+Keep method/backend/version and boundary-order metadata. Verify against
+analytic derivatives and known integrals, not only another NumPy invocation.
+The full formulas and boundary rules are in
+[implementation plan section 3.3](gradient-advection-implementation-plan.md#33-interior-derivatives-and-available-support).
+NUM-02-D1 remains the later sensitivity objective; no general fully
+conservative three-dimensional claim applies to Q.
 
 ## NUM-03: the two surface-cell cases
 
@@ -118,6 +290,9 @@ Do not discard the occupied volume merely because its center is underground,
 or treat the underground center value as atmospheric because it is finite.
 Choosing a donor, interpolation, extrapolation, finite-volume reconstruction,
 or an explicit coverage failure must be a recorded numerical decision.
+NUM-02-D2 explicitly retains flagged raw horizontal states for the first
+experiment, without labeling them atmospheric. Vertical advection continues
+to reconstruct the occupied interval from atmospheric/surface information.
 
 An illustrative regular-grid example is:
 
@@ -143,6 +318,90 @@ surface crossings of centers/faces, steep terrain, insufficient donors,
 near-zero occupied depth, and source-grid overflow. The volume and wall methods
 must use the same represented atmosphere when their discrepancy is evaluated.
 
+### NUM-03-D1: accept the donor-switch discontinuity for the current stage
+
+Status: user decision, accepted for now on 2026-12-09.
+
+The user accepts the jump in the effective near-surface cell value when a
+pressure-level center becomes eligible as an atmospheric donor. The rationale
+is that this introduces a new "step" of information into the reconstruction.
+Preserve this behavior in the legacy surface-enabled flux reference. Removing
+or smoothing this discontinuity is not a prerequisite for the current
+three-method comparison, and future implementation work must not treat the
+known jump alone as a defect that blocks progress.
+
+The two entries in section 2 of the
+[gradient implementation plan](gradient-advection-implementation-plan.md#2-what-the-current-code-actually-does)
+refer to one function, [terms._adjust_surface_field()](../../src/terms.py), and
+one conditional branch inside it, not two independent processing steps.
+
+For a surface-intersecting cell, let $p_t<p_c<p_b$ denote its upper face,
+pressure-level center and lower face. Let $X_c$ be its center value, $X_a$ the
+next atmospheric level's value above it, and $X_s$ the surface value. Here $X$
+can be temperature, its anomaly, or either horizontal wind component. The two
+legacy branches are
+
+$$
+X_{\rm eff}=
+\begin{cases}
+\dfrac{X_a+X_s}{2}, & p_t<p_s\leq p_c,\\[6pt]
+\dfrac{(p_c-p_t)X_c+(p_s-p_c)(X_c+X_s)/2}{p_s-p_t},
+& p_c<p_s<p_b.
+\end{cases}
+$$
+
+The underground-center branch can be interpreted as extending $X_a$ unchanged
+through the last fully atmospheric cell to its lower face $p_t$, then varying
+linearly from $X_a$ at that face to $X_s$ at the surface. Under this declared
+profile, $(X_a+X_s)/2$ is the mean over the occupied interval $[p_t,p_s]$.
+A linear interpolation starting at the upper pressure-level center instead
+would give a different mean; that alternative does not establish that the
+edge-based assumption is inherently inconsistent. The possibility of sharp
+near-surface gradients motivates retaining this interpretation for evaluation.
+Using one center value for a full-cell integral does not uniquely determine
+the edge value, so the constant extension remains an explicit approximation.
+
+When $p_s$ passes $p_c$, the other branch instead uses $X_c$ throughout the
+upper part of the occupied cell. Its linear center-to-surface segment initially
+has vanishing thickness. For a smooth illustrative profile with $X_s\to X_c$,
+
+$$
+\lim_{p_s\to p_c^-}X_{\rm eff}=\frac{X_a+X_c}{2},\qquad
+\lim_{p_s\to p_c^+}X_{\rm eff}=X_c,\qquad
+\Delta X_{\rm eff}=\frac{X_c-X_a}{2}.
+$$
+
+Thus $X_a=280$ K and $X_c=290$ K give limits of 285 K and 290 K. This is an
+algebraic illustration, not an ERA5 validation result. If the surface proxy
+has a limiting value $X_s^*$ different from $X_c$, the jump is instead
+$X_c-(X_a+X_s^*)/2$. At equality, the existing code takes the underground-center
+branch (`sp <= p_mid`).
+
+The jump is in the effective value as the donor-selection rule changes.
+Within the atmospheric-center branch, the constant and linear parts join
+continuously at the center; a sharp slope alone does not cause a value jump.
+The accepted discontinuity is a numerical response to newly admitted
+information, not evidence of a physical temperature discontinuity.
+
+Implementation and validation consequences:
+
+- Retain the original flux reference and record the chosen donor/branch policy.
+  Any later smoothing is a separately named sensitivity with retained results.
+- Characterize values just below, at and just above the center crossing against
+  the declared branch formulas. Do not require a zero jump for this accepted
+  treatment. Constant profiles with matching surface values should still give
+  no jump.
+- Report crossing frequency and the associated changes in reconstructed values
+  and integrated advection, so the size of this effect remains assessable.
+- For gradient reconstruction, distinguish a layer mean from point samples and
+  derive gradients from the selected profile. This acceptance does not select
+  all gradient stencils or require copying the legacy mean into a point stencil.
+  Thin-interval conditioning and coverage remain separate requirements.
+
+No numerical formula changes accompany this decision. Exact donor collision
+rules, the remaining gradient reconstruction choices and their scientific
+validation remain open under NUM-01/NUM-02 and the implementation plan.
+
 ## NUM-04: how do reconstruction and quadrature interact with closure?
 
 Record which reconstructed quantity is a point value, layer average, face
@@ -158,6 +417,27 @@ that common representation, give it a distinct configuration and retain the
 original result. Mass continuity, advection reconstruction, and independently
 known heat-budget closure remain separate diagnostics.
 
+### NUM-04-D1: develop deterministic tests and audit their scientific coverage
+
+Status: user direction, 2026-12-10. Include deterministic tests as each
+analysis section is developed. Plan dedicated follow-up time to review
+whether they guard the mathematics and physics, rather than only reproducing
+the implementation.
+
+Use fixed analytic fields, limiting cases, independently derived integrals,
+exact geometry and prescribed forcing. Fix seeds when random perturbations
+are useful. Keep software-contract and regression tests, but distinguish
+them from independent scientific evidence. A wrapper compared with NumPy or
+a residual recomputed from the same terms is not an independent physics test.
+
+After the first Q pipeline works, audit the test-to-claim mapping and include
+deliberate-error controls for sign, pressure units, omitted boundary terms,
+invalid donors and lost occupied volume. Distinguish exact discrete identities
+from continuum limits requiring convergence or truncation tolerances.
+Record gaps and follow-up tests. This review does not postpone the analytic
+controls required during development and does not require method I.
+See the [development tests and audit plan](gradient-advection-implementation-plan.md#7-implementation-order-and-tests).
+
 ## NUM-05: how is the surface anomaly used in boundary motion?
 
 Specify the estimator for $T'_s$ in $B'=\int_A T'_s q_s\,dA$, including
@@ -171,9 +451,84 @@ then vary it in a separately named sensitivity. Include moving-surface
 analytic tests with nonzero $B'$; constant-temperature tests alone cannot
 validate this term.
 
+### NUM-05-D1: use kinematic fluid omega for surface advection
+
+Status: user decision, accepted on 2026-12-09.
+
+Use the kinematic surface fluid-pressure velocity as the boundary anchor for
+vertical advection:
+
+$$
+\omega_{\mathrm{fluid},s}^{\mathrm{kin}}
+=q_s+\mathbf v_{h,s}\cdot\nabla_h p_s,\qquad q_s=\partial_t p_s.
+$$
+
+The earlier notation $\omega_s$ for boundary motion means $q_s$. It must not be
+confused with the fluid value $\omega_{\mathrm{fluid},s}$ used above. Equality of
+fluid and boundary normal velocities gives the stated relation. The full ground
+flux includes both horizontal and pressure components, so the Reynolds
+cancellation and the comparison $A_F=G+B'$ remain consistent.
+
+Keep $q_s$ in $B'=\int_A T'_s q_s\,dA$; use the reconstructed fluid omega for
+$-\omega\,\partial_pT'$ near the ground. Retain native atmospheric omega away
+from the reconstruction interval and preserve the common compression reference.
+The selected surface-wind proxies, interpolation and conditioning remain part
+of the numerical policy; this decision accepts the kinematic relation without
+claiming that the proxy-based estimate has passed scientific validation.
+
+### NUM-05-D2: limit initial boundary geometries
+
+Status: user decision on scope, 2026-12-10. The main purpose of a fixed
+pressure-level bottom is an exclusively atmospheric closure control.
+Do not add general boundary-crossing/time-quadrature machinery for this
+initial use case.
+
+Support two explicit cases:
+
+- Fixed-pressure slab: require $p_s>p_b$ at every required core/wall-halo column
+  and supplied time used by the diagnostic, including time-difference
+  endpoints. Verify actual gradient
+  donors are atmospheric. The pressure-coordinate volume is constant, so
+  $D_t\mathcal V=0$ and $B'=0$ even if surface pressure varies below the slab.
+  Preserve the already implemented open bottom-face advection.
+- Surface-following volume: require the whole depth from a fixed atmospheric
+  top to the surface to be represented, using overflow when necessary.
+  Verify column depth equals $p_s-p_t$ and
+  $D_t\mathcal V=\sum_i A_iD_t p_{s,i}$, with the same geometry and
+  centered-hourly stencil. Use the planned surface anomaly and $q_s=D_t p_s$
+  in $B'$.
+
+The surface-pressure/volume-tendency identity applies to the second case.
+Do not impose it on a fixed slab or describe the pressure-coordinate measure
+in m2 Pa as geometric volume in m3. Reuse the existing represented/geometric
+volume diagnostics and common context rather than building a general
+moving-boundary abstraction.
+
+Reject unsupported terrain-intersecting fixed slabs, control-boundary
+crossings and actually capped surface volumes in the new comparison.
+Keep the legacy-only execution route unchanged. Crossing a native pressure
+cell's center inside a supported surface domain remains covered by NUM-03-D1;
+it does not activate this control-boundary rejection.
+
+Keep the existing centered-time method and its product-rule diagnostic.
+Tests should establish both volume identities, preserve the fixed-bottom
+flux, and verify rejection of unsupported geometry. Detailed formulations for
+the rejected cases are deferred, not prerequisites for the initial tests.
+See [implementation plan section 3.6](gradient-advection-implementation-plan.md#36-boundary-motion-must-match-the-represented-domain).
+
 ## Resolution record required before numerical implementation
 
 For each issue, append the chosen interpretation, alternatives tested,
 equations/locations, affected functions, analytic expectations, and evidence.
 An unresolved entry must remain labeled unresolved. Storing surface fields or
 choosing `full-cube` does not resolve any of these numerical questions.
+
+
+## Initial implementation record
+
+The accepted initial policies are implemented in Q-v1. The
+[implementation and validation record](gradient-advection-validation.md)
+specifies the 1 Pa surface-donor separation, split linear partial-cell
+quadrature, precision-based geometry checks and deterministic controls.
+Method I, height corrections, terrain fits and the later scientific-coverage
+audit remain separate follow-up work.

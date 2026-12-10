@@ -19,6 +19,30 @@ import xarray as xr
 from .specs import DomainSpec, SurfaceBehaviour
 
 
+def occupied_pressure_intervals(ds, domain_spec, surface_spec):
+    """Explicit occupied intervals on unchanged reference core cell IDs."""
+    top = xr.ones_like(ds.sp, dtype="float64") * np.maximum(
+        ds.p_end, domain_spec.zg_top_pressure
+    )
+    bottom = np.minimum(ds.p_start, ds.sp)
+    if domain_spec.zg_bottom == "pressure_level":
+        bottom = np.minimum(bottom, float(domain_spec.zg_bottom_pressure))
+    elif surface_spec.allow_bottom_overflow:
+        bottom = xr.where(ds.level == ds.level.isel(level=0), ds.sp, bottom)
+    bottom = np.maximum(top, bottom)
+    depth = bottom - top
+    return xr.Dataset(
+        {
+            "top": top,
+            "bottom": bottom,
+            "depth": depth,
+            "center_underground": (ds.level > ds.sp) & (depth > 0),
+            "surface_cut": (ds.sp < ds.p_start) & (ds.sp > ds.p_end) & (depth > 0),
+            "overflow": (bottom > ds.p_start) & (depth > 0),
+        }
+    )
+
+
 def area_weights_horizontal(ds: xr.Dataset, domain_spec: DomainSpec) -> xr.Dataset:
     """
     Binary weights for horizontal faces of the control volume.

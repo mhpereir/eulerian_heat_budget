@@ -1,0 +1,3819 @@
+{
+  "cases": {
+    "fixed_no_surface": {
+      "T_domain_avg": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          280.0783722392655,
+          280.09837223926553,
+          280.11837223926557
+        ]
+      },
+      "T_scale": {
+        "attrs": {},
+        "dims": [],
+        "values": 2.829756641410178
+      },
+      "abs_mass_advection_residual_fraction": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.12276135709474759,
+          0.12276135709474759,
+          0.12276135709474759
+        ]
+      },
+      "adiabatic_term": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          380604251478.02405,
+          380631480363.5025,
+          380658709248.98096
+        ]
+      },
+      "advection_error": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -46154601054.46758,
+          -46154601054.46758,
+          -46154601054.46758
+        ]
+      },
+      "advection_term": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -42649372053.15401,
+          -42649372053.15401,
+          -42649372053.15307
+        ]
+      },
+      "dT_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          50221200436.48073,
+          50221200436.623474,
+          50221200436.48073
+        ]
+      },
+      "dT_dt_2": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          50221200436.48,
+          50221200436.62222,
+          50221200436.48
+        ]
+      },
+      "dV_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "dV_dt_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "d_dt_T": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          50221200436.48,
+          50221200436.62222,
+          50221200436.48
+        ]
+      },
+      "diabatic_term": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "1",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -287733678988.3893,
+          -287760907873.72504,
+          -287788136759.34717
+        ]
+      },
+      "domain_volume": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          9039816078574754.0,
+          9039816078574754.0,
+          9039816078574754.0
+        ]
+      },
+      "domain_volume_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          9039816078574750.0,
+          9039816078574750.0,
+          9039816078574750.0
+        ]
+      },
+      "flux_contribution_bottom": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "face": "bottom",
+          "face_pressure_pa": 70000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -24407503412.153095,
+          -24407503412.153095,
+          -24407503412.152752
+        ]
+      },
+      "flux_contribution_east": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -6836541224.616577,
+          -6836541224.616577,
+          -6836541224.613735
+        ]
+      },
+      "flux_contribution_north": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          1793072424.6463394,
+          1793072424.6463394,
+          1793072424.6455336
+        ]
+      },
+      "flux_contribution_south": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          2275867298.321707,
+          2275867298.321707,
+          2275867298.3227634
+        ]
+      },
+      "flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -20791576980.720833,
+          -20791576980.720833,
+          -20791576980.721127
+        ]
+      },
+      "flux_contribution_west": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          5317309841.36845,
+          5317309841.36845,
+          5317309841.366249
+        ]
+      },
+      "mass_flux_contribution_bottom": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "1 if surface pressure is deeper than bottom face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "bottom",
+          "face_pressure_pa": 70000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -6101875853.037956,
+          -6101875853.037956,
+          -6101875853.037956
+        ]
+      },
+      "mass_flux_contribution_east": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -50037716990.05144,
+          -50037716990.05144,
+          -50037716990.05144
+        ]
+      },
+      "mass_flux_contribution_north": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          14160184261.69695,
+          14160184261.69695,
+          14160184261.69695
+        ]
+      },
+      "mass_flux_contribution_south": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -18447158873.59116,
+          -18447158873.59116,
+          -18447158873.59116
+        ]
+      },
+      "mass_flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          5197894245.18048,
+          5197894245.18048,
+          5197894245.18048
+        ]
+      },
+      "mass_flux_contribution_west": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          38918224325.59556,
+          38918224325.59556,
+          38918224325.59556
+        ]
+      },
+      "net_mass_advection": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -16310448884.207565,
+          -16310448884.207565,
+          -16310448884.207565
+        ]
+      },
+      "residual_heat": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -4568203973980.599,
+          -4568530182958.284,
+          -4568856391935.969
+        ]
+      },
+      "volume_change_storage_term": {
+        "attrs": {
+          "formula": "T_domain_avg * dV_dt",
+          "long_name": "Calculated volume-change storage tendency",
+          "units": "K m2 Pa s-1"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "fixed_surface": {
+      "T_domain_avg": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          280.0783722392655,
+          280.09837223926553,
+          280.11837223926557
+        ]
+      },
+      "T_scale": {
+        "attrs": {},
+        "dims": [],
+        "values": 2.829756641410178
+      },
+      "abs_mass_advection_residual_fraction": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.12551686057299202,
+          0.12551686057299202,
+          0.12551686057299202
+        ]
+      },
+      "adiabatic_term": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          380604251478.02405,
+          380631480363.5025,
+          380658709248.98096
+        ]
+      },
+      "advection_error": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -46011312752.63638,
+          -46011312752.63638,
+          -46011312752.63638
+        ]
+      },
+      "advection_term": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "K m2 Pa s-1",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -48300435440.338196,
+          -48300435440.338196,
+          -48300435440.33727
+        ]
+      },
+      "dT_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          50221200436.48073,
+          50221200436.623474,
+          50221200436.48073
+        ]
+      },
+      "dT_dt_2": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          50221200436.48,
+          50221200436.62222,
+          50221200436.48
+        ]
+      },
+      "dV_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "dV_dt_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "d_dt_T": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          50221200436.48,
+          50221200436.62222,
+          50221200436.48
+        ]
+      },
+      "diabatic_term": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "1",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -282082615601.20514,
+          -282109844486.54083,
+          -282137073372.16296
+        ]
+      },
+      "domain_volume": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          9039816078574754.0,
+          9039816078574754.0,
+          9039816078574754.0
+        ]
+      },
+      "domain_volume_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          9039816078574750.0,
+          9039816078574750.0,
+          9039816078574750.0
+        ]
+      },
+      "flux_contribution_bottom": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "face": "bottom",
+          "face_pressure_pa": 70000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -24407503412.153095,
+          -24407503412.153095,
+          -24407503412.152752
+        ]
+      },
+      "flux_contribution_east": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -17236065099.21793,
+          -17236065099.21793,
+          -17236065099.21515
+        ]
+      },
+      "flux_contribution_north": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          4204495933.5680504,
+          4204495933.5680504,
+          4204495933.5672684
+        ]
+      },
+      "flux_contribution_south": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -1529938812.1721745,
+          -1529938812.1721745,
+          -1529938812.171152
+        ]
+      },
+      "flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -20791576980.720833,
+          -20791576980.720833,
+          -20791576980.721127
+        ]
+      },
+      "flux_contribution_west": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          11460152930.35778,
+          11460152930.35778,
+          11460152930.355639
+        ]
+      },
+      "mass_flux_contribution_bottom": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "1 if surface pressure is deeper than bottom face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "bottom",
+          "face_pressure_pa": 70000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -6101875853.037956,
+          -6101875853.037956,
+          -6101875853.037956
+        ]
+      },
+      "mass_flux_contribution_east": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -48821522479.87657,
+          -48821522479.87657,
+          -48821522479.87657
+        ]
+      },
+      "mass_flux_contribution_north": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          13741597733.690704,
+          13741597733.690704,
+          13741597733.690704
+        ]
+      },
+      "mass_flux_contribution_south": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -17977936082.475105,
+          -17977936082.475105,
+          -17977936082.475105
+        ]
+      },
+      "mass_flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          5197894245.18048,
+          5197894245.18048,
+          5197894245.18048
+        ]
+      },
+      "mass_flux_contribution_west": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          37702029815.4207,
+          37702029815.4207,
+          37702029815.4207
+        ]
+      },
+      "net_mass_advection": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -16259812621.097748,
+          -16259812621.097748,
+          -16259812621.097748
+        ]
+      },
+      "residual_heat": {
+        "attrs": {
+          "bottom_boundary_mode": "pressure_level",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "pressure_level",
+          "zg_bottom_pressure_pa": 70000.0,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -4554021851832.522,
+          -4554347048084.944,
+          -4554672244337.367
+        ]
+      },
+      "volume_change_storage_term": {
+        "attrs": {
+          "formula": "T_domain_avg * dV_dt",
+          "long_name": "Calculated volume-change storage tendency",
+          "units": "K m2 Pa s-1"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "overflow_no_surface": {
+      "T_domain_avg": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          283.6524122454206,
+          283.69425011751997,
+          283.7359400654234
+        ]
+      },
+      "T_scale": {
+        "attrs": {},
+        "dims": [],
+        "values": 4.76129042316009
+      },
+      "abs_mass_advection_residual_fraction": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.11712855064466537,
+          0.11716042164013732,
+          0.11719208188619916
+        ]
+      },
+      "adiabatic_term": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          603874827866.1212,
+          605377938470.8788,
+          606881250434.1663
+        ]
+      },
+      "advection_error": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -210111171947.39008,
+          -210587977270.52332,
+          -211064782593.65506
+        ]
+      },
+      "advection_term": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -58498785954.28526,
+          -58516285720.84925,
+          -58533554686.4415
+        ]
+      },
+      "dT_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          200615401681.18073,
+          200585391743.16107,
+          200557796374.57443
+        ]
+      },
+      "dT_dt_2": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          200614182088.2041,
+          200584184541.8672,
+          200556601397.7998
+        ]
+      },
+      "dV_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          16321890141.87139,
+          16321890141.87111,
+          16321890141.870556
+        ]
+      },
+      "dV_dt_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          16321890141.87139,
+          16321890141.87111,
+          16321890141.870832
+        ]
+      },
+      "d_dt_T": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          4830357693234.773,
+          4831010568840.533,
+          4831663444446.009
+        ]
+      },
+      "diabatic_term": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "1",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -344760640230.6552,
+          -346276261006.86847,
+          -347789899373.1503
+        ]
+      },
+      "domain_volume": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          1.7231466422271202e+16,
+          1.7290225226781942e+16,
+          1.7348984031292674e+16
+        ]
+      },
+      "domain_volume_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          1.7231466422271208e+16,
+          1.7290225226781944e+16,
+          1.734898403129268e+16
+        ]
+      },
+      "flux_contribution_east": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -29557426628.710075,
+          -29546872547.033897,
+          -29536690964.465004
+        ]
+      },
+      "flux_contribution_north": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          5753612061.067795,
+          5757435654.574177,
+          5761312295.836016
+        ]
+      },
+      "flux_contribution_south": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          7225404212.9211235,
+          7230257330.563679,
+          7235177779.3793335
+        ]
+      },
+      "flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -39369058960.75917,
+          -39482569910.47138,
+          -39595311965.85694
+        ]
+      },
+      "flux_contribution_west": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -2551316638.8049316,
+          -2474536248.481827,
+          -2398041831.3349
+        ]
+      },
+      "mass_flux_contribution_east": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -97898793291.03564,
+          -98224038451.47098,
+          -98549283611.90631
+        ]
+      },
+      "mass_flux_contribution_north": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          27350395901.467655,
+          27442437099.168682,
+          27534478296.869713
+        ]
+      },
+      "mass_flux_contribution_south": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -34708329420.661766,
+          -34828235953.34011,
+          -34948142486.01845
+        ]
+      },
+      "mass_flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          5197894245.18048,
+          5197894245.18048,
+          5197894245.18048
+        ]
+      },
+      "mass_flux_contribution_west": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          72251683460.46815,
+          72504651918.58452,
+          72757620376.7009
+        ]
+      },
+      "net_mass_advection": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -27807149104.58112,
+          -27907291141.877407,
+          -28007433179.173668
+        ]
+      },
+      "residual_heat": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -12517308432329.09,
+          -12547564417604.885,
+          -12577822224960.578
+        ]
+      },
+      "volume_change_storage_term": {
+        "attrs": {
+          "formula": "T_domain_avg * dV_dt",
+          "long_name": "Calculated volume-change storage tendency",
+          "units": "K m2 Pa s-1"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          4629743511146.569,
+          4630426384298.666,
+          4631106843048.209
+        ]
+      }
+    },
+    "overflow_surface": {
+      "T_domain_avg": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          283.6524122454206,
+          283.69425011751997,
+          283.7359400654234
+        ]
+      },
+      "T_scale": {
+        "attrs": {},
+        "dims": [],
+        "values": 4.76129042316009
+      },
+      "abs_mass_advection_residual_fraction": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.11528791688929324,
+          0.11541190744207769,
+          0.11553521012951608
+        ]
+      },
+      "adiabatic_term": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          603874827866.1212,
+          605377938470.8788,
+          606881250434.1663
+        ]
+      },
+      "advection_error": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -205431445331.4686,
+          -205894451100.1145,
+          -206357401555.18103
+        ]
+      },
+      "advection_term": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "K m2 Pa s-1",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -57510725955.7743,
+          -57807208062.06753,
+          -58108205005.10148
+        ]
+      },
+      "dT_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          200615401681.18073,
+          200585391743.16107,
+          200557796374.57443
+        ]
+      },
+      "dT_dt_2": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          200614182088.2041,
+          200584184541.8672,
+          200556601397.7998
+        ]
+      },
+      "dV_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          16321890141.87139,
+          16321890141.87111,
+          16321890141.870556
+        ]
+      },
+      "dV_dt_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          16321890141.87139,
+          16321890141.87111,
+          16321890141.870832
+        ]
+      },
+      "d_dt_T": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          4830357693234.773,
+          4831010568840.533,
+          4831663444446.009
+        ]
+      },
+      "diabatic_term": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "1",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -345748700229.1662,
+          -346985338665.65015,
+          -348215249054.49036
+        ]
+      },
+      "domain_volume": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          1.7231466422271202e+16,
+          1.7290225226781942e+16,
+          1.7348984031292674e+16
+        ]
+      },
+      "domain_volume_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          1.7231466422271208e+16,
+          1.7290225226781944e+16,
+          1.734898403129268e+16
+        ]
+      },
+      "flux_contribution_east": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -21749275593.573486,
+          -21764681016.60544,
+          -21796544335.26883
+        ]
+      },
+      "flux_contribution_north": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          2769990548.939186,
+          2733984707.5809784,
+          2702554901.0205307
+        ]
+      },
+      "flux_contribution_south": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          9630224726.292328,
+          9690185113.644928,
+          9744187785.860298
+        ]
+      },
+      "flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -39369058960.75917,
+          -39482569910.47138,
+          -39595311965.85694
+        ]
+      },
+      "flux_contribution_west": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -8792606676.673157,
+          -8984126956.216614,
+          -9163091390.856537
+        ]
+      },
+      "mass_flux_contribution_east": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -95603783466.12997,
+          -95856702690.74124,
+          -96109624977.70508
+        ]
+      },
+      "mass_flux_contribution_north": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          26655903759.043663,
+          26723063204.140762,
+          26790223049.579685
+        ]
+      },
+      "mass_flux_contribution_south": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -34144397660.117767,
+          -34236406901.088432,
+          -34328417173.28726
+        ]
+      },
+      "mass_flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          5197894245.18048,
+          5197894245.18048,
+          5197894245.18048
+        ]
+      },
+      "mass_flux_contribution_west": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          71070103407.88297,
+          71250628671.42429,
+          71431169245.55469
+        ]
+      },
+      "net_mass_advection": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -26824279714.140633,
+          -26921523471.084145,
+          -27018755610.677486
+        ]
+      },
+      "residual_heat": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -12238515158808.46,
+          -12267907797449.096,
+          -12297298865641.719
+        ]
+      },
+      "volume_change_storage_term": {
+        "attrs": {
+          "formula": "T_domain_avg * dV_dt",
+          "long_name": "Calculated volume-change storage tendency",
+          "units": "K m2 Pa s-1"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          4629743511146.569,
+          4630426384298.666,
+          4631106843048.209
+        ]
+      }
+    },
+    "terrain_no_surface": {
+      "T_domain_avg": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          282.2011591419043,
+          282.24811665894623,
+          282.29484722771684
+        ]
+      },
+      "T_scale": {
+        "attrs": {},
+        "dims": [],
+        "values": 4.856519130193576
+      },
+      "abs_mass_advection_residual_fraction": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.1148452954592747,
+          0.11489407627890365,
+          0.11494245849996376
+        ]
+      },
+      "adiabatic_term": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          518266602579.94635,
+          519834778652.4912,
+          521403166967.811
+        ]
+      },
+      "advection_error": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -186255347151.34888,
+          -186741688871.21213,
+          -187228030591.07666
+        ]
+      },
+      "advection_term": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -51661947991.96184,
+          -51750874467.30057,
+          -51784764738.437225
+        ]
+      },
+      "dT_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          180694618500.93686,
+          180873882719.0839,
+          180764003824.1946
+        ]
+      },
+      "dT_dt_2": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          180693985870.79688,
+          180872030606.70215,
+          180762175002.51465
+        ]
+      },
+      "dV_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          16321890141.87139,
+          16321890141.870832,
+          16321890141.870556
+        ]
+      },
+      "dV_dt_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          16321890141.87111,
+          16321890141.870556,
+          16321890141.87111
+        ]
+      },
+      "d_dt_T": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          4786750303293.725,
+          4787694783463.965,
+          4788347659069.44
+        ]
+      },
+      "diabatic_term": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "1",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -285910036087.04767,
+          -287210021466.10675,
+          -288854398405.17914
+        ]
+      },
+      "domain_volume": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          1.3841535392805674e+16,
+          1.3900294197316412e+16,
+          1.3959053001827144e+16
+        ]
+      },
+      "domain_volume_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          1.384153539280568e+16,
+          1.3900294197316414e+16,
+          1.3959053001827148e+16
+        ]
+      },
+      "flux_contribution_east": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -26870970417.568115,
+          -26847524170.219063,
+          -26824649418.493904
+        ]
+      },
+      "flux_contribution_north": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          5063728558.652428,
+          5065716173.323799,
+          5067785174.930855
+        ]
+      },
+      "flux_contribution_south": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          6337313850.288532,
+          6352288473.671259,
+          6354914565.646317
+        ]
+      },
+      "flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -31825598805.691734,
+          -31965721128.388,
+          -32104663797.971264
+        ]
+      },
+      "flux_contribution_west": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -4366421177.642944,
+          -4355633815.6885605,
+          -4278151262.549225
+        ]
+      },
+      "mass_flux_contribution_east": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -79134649419.76636,
+          -79459894580.20169,
+          -79785139740.63702
+        ]
+      },
+      "mass_flux_contribution_north": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          22040326803.331303,
+          22132368001.032333,
+          22224409198.733364
+        ]
+      },
+      "mass_flux_contribution_south": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -27790644843.06508,
+          -27910551375.74342,
+          -28030457908.421764
+        ]
+      },
+      "mass_flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          5197894245.18048,
+          5197894245.18048,
+          5197894245.18048
+        ]
+      },
+      "mass_flux_contribution_west": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          57657349338.36982,
+          57910317796.48619,
+          58163286254.60256
+        ]
+      },
+      "net_mass_advection": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -22029723875.949833,
+          -22129865913.24611,
+          -22230007950.542377
+        ]
+      },
+      "residual_heat": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -10822869930792.055,
+          -10852935728785.988,
+          -10883002182336.217
+        ]
+      },
+      "volume_change_storage_term": {
+        "attrs": {
+          "formula": "T_domain_avg * dV_dt",
+          "long_name": "Calculated volume-change storage tendency",
+          "units": "K m2 Pa s-1"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          4606056317422.928,
+          4606822752857.263,
+          4607585484066.926
+        ]
+      }
+    },
+    "terrain_surface": {
+      "T_domain_avg": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          282.2011591419043,
+          282.24811665894623,
+          282.29484722771684
+        ]
+      },
+      "T_scale": {
+        "attrs": {},
+        "dims": [],
+        "values": 4.856519130193576
+      },
+      "abs_mass_advection_residual_fraction": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          0.11501178908547689,
+          0.1154513240765485,
+          0.11570388899114487
+        ]
+      },
+      "adiabatic_term": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          518266602579.94635,
+          519834778652.4912,
+          521403166967.811
+        ]
+      },
+      "advection_error": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -185756669205.29056,
+          -186585927133.01758,
+          -187336664496.6639
+        ]
+      },
+      "advection_term": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "K m2 Pa s-1",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -50374753554.8322,
+          -51292228779.01822,
+          -52307117593.963715
+        ]
+      },
+      "dT_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          180694618500.93686,
+          180873882719.0839,
+          180764003824.1946
+        ]
+      },
+      "dT_dt_2": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          180693985870.79688,
+          180872030606.70215,
+          180762175002.51465
+        ]
+      },
+      "dV_dt": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          16321890141.87139,
+          16321890141.870832,
+          16321890141.870556
+        ]
+      },
+      "dV_dt_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          16321890141.87111,
+          16321890141.870556,
+          16321890141.87111
+        ]
+      },
+      "d_dt_T": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "units": "1",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          4786750303293.725,
+          4787694783463.965,
+          4788347659069.44
+        ]
+      },
+      "diabatic_term": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "1",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -287197230524.1773,
+          -287668667154.3891,
+          -288332045549.65265
+        ]
+      },
+      "domain_volume": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          1.3841535392805674e+16,
+          1.3900294197316412e+16,
+          1.3959053001827144e+16
+        ]
+      },
+      "domain_volume_true": {
+        "attrs": {
+          "formula": "integral_A max(p_bottom - zg_top_pressure, 0) dA",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "True domain pressure-coordinate volume",
+          "longitude_closure": "open_domain",
+          "units": "m2 Pa",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          1.384153539280568e+16,
+          1.3900294197316414e+16,
+          1.3959053001827148e+16
+        ]
+      },
+      "flux_contribution_east": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -23499531356.134903,
+          -24144799716.0278,
+          -24798867949.01306
+        ]
+      },
+      "flux_contribution_north": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          3479397170.7951355,
+          3586666742.1871414,
+          3756678055.3306427
+        ]
+      },
+      "flux_contribution_south": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          7972504586.479576,
+          8195651212.651344,
+          8002858830.850441
+        ]
+      },
+      "flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain",
+          "vertical_coord_type": "level_center_with_bounds",
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -31825598805.691734,
+          -31965721128.388,
+          -32104663797.971264
+        ]
+      },
+      "flux_contribution_west": {
+        "attrs": {
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -6501525150.280273,
+          -6964025889.440903,
+          -7163122733.160477
+        ]
+      },
+      "mass_flux_contribution_east": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -119.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "East vertical wall geometric area (lon = lon_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -78699733178.58224,
+          -79068134773.25452,
+          -79436215467.4649
+        ]
+      },
+      "mass_flux_contribution_north": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 46.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          21848281133.50316,
+          21949490110.332108,
+          22054495366.69076
+        ]
+      },
+      "mass_flux_contribution_south": {
+        "attrs": {
+          "fixed_coord": "lat",
+          "fixed_value": 39.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "South vertical wall geometric area (lat = lat_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -27588979443.84111,
+          -27682536485.526295,
+          -27850857415.81504
+        ]
+      },
+      "mass_flux_contribution_top": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "longitude_closure": "open_domain"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          5197894245.18048,
+          5197894245.18048,
+          5197894245.18048
+        ]
+      },
+      "mass_flux_contribution_west": {
+        "attrs": {
+          "fixed_coord": "lon",
+          "fixed_value": -126.5,
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "West vertical wall geometric area (lon = lon_min)",
+          "normal_convention": "geometric_only",
+          "orientation": "meridional",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          57315495542.55122,
+          57505493701.77695,
+          57782306644.315285
+        ]
+      },
+      "net_mass_advection": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "1 if surface pressure is deeper than top face pressure (face in atmosphere); else 0 (face underground).",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "units": "m*Pa",
+          "vertical_convention": null,
+          "vertical_input_interpretation": null
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -21927041701.18849,
+          -22097793201.491272,
+          -22252376627.09342
+        ]
+      },
+      "residual_heat": {
+        "attrs": {
+          "bottom_boundary_mode": "surface_pressure",
+          "description": "0=layer fully below ground; 1=layer fully in atmosphere; fractional if surface intersects layer; bottom layer may exceed 1 to account for sp > p_start",
+          "face": "top",
+          "face_pressure_pa": 30000.0,
+          "fixed_coord": "lat",
+          "horizontal_convention": "cell_center_with_bounds",
+          "horizontal_coord_type": "cell_center_with_bounds",
+          "horizontal_input_interpretation": "cell_centers",
+          "long_name": "North vertical wall geometric area (lat = lat_max)",
+          "longitude_closure": "open_domain",
+          "normal_convention": "geometric_only",
+          "orientation": "zonal",
+          "vertical_convention": null,
+          "vertical_coord_type": "level_center_with_bounds",
+          "vertical_input_interpretation": null,
+          "zg_bottom_mode": "surface_pressure",
+          "zg_bottom_pressure_pa": null,
+          "zg_top_pressure_pa": 30000.0
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          -10793892902051.193,
+          -10843883266297.041,
+          -10889316744465.879
+        ]
+      },
+      "volume_change_storage_term": {
+        "attrs": {
+          "formula": "T_domain_avg * dV_dt",
+          "long_name": "Calculated volume-change storage tendency",
+          "units": "K m2 Pa s-1"
+        },
+        "dims": [
+          "time"
+        ],
+        "values": [
+          4606056317422.928,
+          4606822752857.263,
+          4607585484066.926
+        ]
+      }
+    }
+  },
+  "purpose": "Synthetic legacy algorithm regression, not ERA5 scientific acceptance",
+  "reference_commit": "ba37d4d2c6275d5c1dec03ae5a85a2c6c472ed74",
+  "source_sha256": {
+    "src/budget.py": "f940b3983883c48a1cd1d69701531adf3bc0aa2d874e467ae60020cf4e5fcf56",
+    "src/grid.py": "3a390c886311703a4a5fed5ae1478f5feee10680552be823da91d66773160905",
+    "src/integrals.py": "e899a8f9a524bc6bcc2f3cf6bf81fbbe15d74932079aed7b4a7e17263635870b",
+    "src/terms.py": "0d4c0a8943155f20006404acb9781f0ec7373a0f0baa4d41574ec5b9d2e8b185",
+    "src/weights.py": "4a13ed52584457d4413dce2302b2437d5debefd3b35034a90d7cee1b7d638db8"
+  }
+}

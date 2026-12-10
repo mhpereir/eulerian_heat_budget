@@ -14,22 +14,48 @@ The project has two stages:
    their relationship to horizontal advection.
 
 The [staging implementation plan](docs/flux-gradients-comparison/staging-implementation-plan.md)
-is the implementation contract. It specifies selectable
+records the implemented acquisition contract. It specifies selectable
 `flux-cube` and `full-cube` staging, mandatory retrieval of `T2m`, `u10`, and
 `v10` in both modes, a separate calculation gate, the function change ledger,
 compatibility requirements, tests, and ordered implementation steps.
 
+The [gradient implementation plan](docs/flux-gradients-comparison/gradient-advection-implementation-plan.md)
+records the implemented calculation: legacy flux without surface data, legacy flux
+with its existing surface treatment, and gradient advection with surface data
+enabled by default in the comparison. Vertical method Q uses NumPy, assigning
+the surface proxies to surface pressure without height corrections. Method I
+is deferred until the rest of the pipeline works. The plan maps functions,
+deterministic tests developed with each section, and a later audit of whether
+those tests independently guard the mathematical and physical claims.
+
 Read the [project scope](docs/flux-gradients-comparison/project-scope.md)
 for the mathematical contract and experiment design, and the
 [numerical-design questions](docs/flux-gradients-comparison/numerical-design-questions.md)
-for unresolved surface-value placement, derivative, and partial-cell choices.
+for the original surface-value placement, derivative, and partial-cell concerns.
 The [retrieval investigation](docs/flux-gradients-comparison/data-retrieval-and-staging.md)
 supplies the source inspection and data-availability evidence behind the plan.
 
 Dual staging, loading, versioned provenance, and the isolated execution adapter
-are implemented and covered by offline tests. See the
-[implementation and validation record](docs/flux-gradients-comparison/staging-validation.md)
+are implemented, with offline tests and paired ERA5 acceptance. See the
+[implementation and validation record](docs/flux-gradients-comparison/staging-validation.md),
+the [ERA5 acceptance results](docs/flux-gradients-comparison/era5-acceptance-results.md)
 and the [research adapter guide](schedulers/flux_gradients_comparison/README.md).
+The [gradient validation record](docs/flux-gradients-comparison/gradient-advection-validation.md)
+describes the numerical choices, deterministic controls, output contract and
+remaining real-data acceptance work. Activate the comparison explicitly:
+
+```bash
+python scripts/run_budget.py --region pnw_bartusek \
+  --data-source staged_arco_cache --staged-cache-root "$EHB_FG_CACHE_ROOT" \
+  --zg-top-pa 30000 --zg-bottom pressure_level --zg-bottom-pa 50000 \
+  --no-allow-bottom-overflow --time-start 2021-05-01T00:00:00 \
+  --time-end 2021-10-31T23:00:00 \
+  --advection-comparison flux-gradient-surface --vertical-gradient-method Q \
+  --output-root "$EHB_FG_OUTPUT_ROOT" --write-netcdf --diagnostic-plots
+```
+
+The preset requires full-cube winds and all three surface fields. Omit the
+legacy global surface flags; the preset resolves each method separately.
 The inherited face-flux calculation remains the default. Any eventual integration into
 `production_development_staged` requires extensive numerical verification and
 a separate integration decision.

@@ -88,6 +88,15 @@ def build_request_from_cli(args) -> specs.DomainRequest:
 
 
 def build_surface_behaviour_from_cli(args) -> specs.SurfaceBehaviour:
+    comparison = build_advection_comparison_from_cli(args)
+    if comparison is not None:
+        return specs.SurfaceBehaviour(
+            allow_bottom_overflow=args.allow_bottom_overflow
+            if args.allow_bottom_overflow is not None
+            else config.DEFAULT_ALLOW_BOTTOM_OVERFLOW,
+            use_surface_variables=False,
+            surface_variable_mode="none",
+        )
     use_surface_variables = (
         args.use_surface_variables
         if args.use_surface_variables is not None
@@ -113,7 +122,32 @@ def build_surface_behaviour_from_cli(args) -> specs.SurfaceBehaviour:
     )
 
 
+def build_advection_comparison_from_cli(args) -> specs.AdvectionComparisonSpec | None:
+    preset = getattr(args, "advection_comparison", None)
+    method = getattr(args, "vertical_gradient_method", None)
+    if preset is None:
+        if method is not None:
+            raise ValueError(
+                "--vertical-gradient-method requires --advection-comparison."
+            )
+        return None
+    if (
+        getattr(args, "use_surface_variables", None) is not None
+        or getattr(args, "surface_variable_mode", None) is not None
+    ):
+        raise ValueError(
+            "Comparison selects per-method surface policies; omit legacy surface flags."
+        )
+    return specs.AdvectionComparisonSpec(
+        gradient=specs.GradientAdvectionSpec(vertical_method=method or "Q"),
+        preset=preset,
+    )
+
+
 def build_input_requirements_from_cli(args) -> specs.InputRequirements:
+    comparison = build_advection_comparison_from_cli(args)
+    if comparison is not None:
+        return comparison.input_requirements
     surface = build_surface_behaviour_from_cli(args)
     if surface.use_surface_variables and surface.surface_variable_mode != "combined":
         raise ValueError(
@@ -293,6 +327,7 @@ def main(args=None) -> None:
     if args is None:
         args = cli.parse_args()
     request = build_request_from_cli(args)
+    comparison = build_advection_comparison_from_cli(args)
     if args.include_benchmark_variables:
         terms.require_full_column_benchmark_domain(request)
     SurfaceSpecs = build_surface_behaviour_from_cli(args)
@@ -387,9 +422,18 @@ def main(args=None) -> None:
     # print(ds_bench['Fx_heat'].sel(lon=360-130, lat=50, method='nearest').values) #type: ignore
 
     # Determine domain extent based on grid and config margin
-    ds_domain, ds_halo, DomainSpecs = grid.determine_domain(
-        ds_merged, request, eager_loading=True
-    )
+    comparison_kwargs = {}
+    if comparison is None:
+        ds_domain, ds_halo, DomainSpecs = grid.determine_domain(
+            ds_merged, request, eager_loading=True
+        )
+    else:
+        views = grid.build_budget_views(ds_merged, request)
+        ds_domain, ds_halo, DomainSpecs = views.core, views.halo, views.domain
+        comparison_kwargs = {
+            "comparison": comparison,
+            "gradient_support": views.support,
+        }
 
     print("Proceeding with", DomainSpecs)
 
@@ -416,6 +460,7 @@ def main(args=None) -> None:
         plot_dir=plot_dir,
         plot_flag=diagnostic_plots,
         benchmark_ds=ds_bench,
+        **comparison_kwargs,
     )  # already computed before returning
 
     if production_options is not None:
@@ -463,7 +508,7 @@ def main(args=None) -> None:
 
         ds_halo_test = ds_halo.assign(T=xr.full_like(ds_halo["T"], result.T_scale))
 
-        if SurfaceSpecs.use_surface_variables:
+        if SurfaceSpecs.use_surface_variables or comparison is not None:
             ds_domain_test = ds_domain_test.assign(
                 T2m=xr.full_like(ds_domain_test["T2m"], result.T_scale)
             )
@@ -471,6 +516,13 @@ def main(args=None) -> None:
                 T2m=xr.full_like(ds_halo_test["T2m"], result.T_scale)
             )
 
+        constant_comparison_kwargs = dict(comparison_kwargs)
+        if comparison is not None:
+            support_test = views.support.assign(
+                T=xr.full_like(views.support.T, result.T_scale),
+                T2m=xr.full_like(views.support.T2m, result.T_scale),
+            )
+            constant_comparison_kwargs["gradient_support"] = support_test
         result_test = budget.calculate_budget(
             ds_domain_test,
             ds_halo_test,
@@ -480,6 +532,7 @@ def main(args=None) -> None:
             plot_dir=constant_t_plot_dir,
             plot_flag=diagnostic_plots,
             test_constant_T=True,
+            **constant_comparison_kwargs,
         )
 
         if constant_t_output_path is not None:

@@ -17,11 +17,39 @@ Key responsibilities:
 This module should remain deterministic and independently testable.
 """
 
+from dataclasses import dataclass
+
 import numpy as np
 import xarray as xr
 
 from . import config
 from .specs import DomainRequest, DomainSpec
+
+
+@dataclass(frozen=True)
+class BudgetViews:
+    core: xr.Dataset
+    halo: xr.Dataset
+    support: xr.Dataset
+    domain: DomainSpec
+    core_support_indices: tuple[int, ...]
+
+
+def build_budget_views(ds: xr.Dataset, request: DomainRequest) -> BudgetViews:
+    """Reference core/halo and separate full pressure support, without repadding."""
+    from src_arco.selection import (
+        select_staging_vertical_extent,
+        with_pressure_bounds_from_levels,
+    )
+
+    source = with_pressure_bounds_from_levels(ds)
+    selected = select_staging_vertical_extent(source, request)
+    core, halo, domain = determine_domain(selected, request)
+    _, support, _ = determine_domain(source, request)
+    mapping = tuple(
+        int(source.get_index("level").get_loc(p)) for p in selected.level.values
+    )
+    return BudgetViews(core, halo, support, domain, mapping)
 
 
 def _cell_edges_from_centers(coord: xr.DataArray, name: str) -> np.ndarray:

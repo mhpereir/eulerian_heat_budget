@@ -244,7 +244,8 @@ def _adjust_surface_field(
 
     var_effective = xr.where(is_B, v_eff_B, var_effective)
     # case C
-    # Surface pressure <= P_mid: then the entire layer is below the surface, use blend is surface and next layer above the surface
+    # The center is underground but the cell can still have occupied volume.
+    # Carry the next level to the upper edge, then average with the surface.
     is_C = is_surface_adjacent & (sp <= p_mid)
     var_above = var_level.shift(level=-1)
     var_above = var_above.fillna(var_surface)
@@ -254,6 +255,35 @@ def _adjust_surface_field(
     var_effective = xr.where(is_C, v_eff_C, var_effective)
 
     return var_effective
+
+
+def calculate_face_advection(
+    core,
+    halo,
+    mean,
+    cell_areas,
+    area_weights,
+    domain_spec,
+    surface_spec,
+    *,
+    diagnostics=True,
+):
+    """Reuse the historical face algorithm without modifying the shared state."""
+    core_values = {"T": core.T - mean}
+    halo_values = {"T": halo.T - mean}
+    if surface_spec.use_surface_variables:
+        core_values["T2m"] = core.T2m - mean
+        halo_values["T2m"] = halo.T2m - mean
+    trimmed, faces = prepare_advective_faces(
+        core.assign(core_values),
+        halo.assign(halo_values),
+        domain_spec,
+        surface_spec,
+        integral_diagnostics_flag=diagnostics,
+    )
+    return compute_advective_term(
+        trimmed, faces, cell_areas, area_weights, domain_spec, diagnostics
+    )
 
 
 def _trim_advective_state(

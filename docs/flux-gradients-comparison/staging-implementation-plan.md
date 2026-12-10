@@ -1,7 +1,9 @@
 # Staging implementation plan: flux-cube and full-cube
 
-Status: implemented locally, 2026-12-05. Real ERA5 retrieval and Venus validation
-remain pending. See [implementation evidence](staging-validation.md).
+Status: implemented locally, 2026-12-05; paired ERA5 retrieval and Venus
+acceptance completed 2026-12-06. See [implementation evidence](staging-validation.md)
+and [real-data acceptance](era5-acceptance-results.md). That acceptance validates
+staging and inherited face-budget equivalence, not gradient or surface physics.
 Inspected project commit: `423674eb69d4e02c9d6406c303bb12d9f99b9207`.
 Runtime baseline: `c7c5e9f860516101533cf4173ee0a2f6f1412c19`.
 Working branch: `project/flux-gradients-comparison`.
@@ -11,6 +13,12 @@ changes. Read it with the [project scope](project-scope.md), the supporting
 [retrieval investigation](data-retrieval-and-staging.md), and the
 [deferred numerical questions](numerical-design-questions.md). This plan
 supersedes the investigation's tentative full-volume-only acquisition proposal.
+
+The [gradient implementation plan](gradient-advection-implementation-plan.md)
+describes the implemented initial Q comparison and per-method surface defaults.
+It preserves this staging contract: both layouts acquire surface fields, and
+the calculation decides which methods use them. The inherited no-surface flux
+calculation remains the default reference output.
 
 The tables retain the agreed implementation ledger. Names marked **new**
 identify interfaces added by this work; the conditional local-file alignment

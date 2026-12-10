@@ -1195,3 +1195,18 @@ not fork the scientific implementation or reinterpret its signs and outputs.
   downstream analysis.
 - A real-data workflow is validated only when its scheduler job, commit,
   configuration, output path, and scientific checks are recorded.
+
+
+## Research extension: flux and gradient comparison
+
+On `project/flux-gradients-comparison`, the explicit
+`--advection-comparison flux-gradient-surface` preset adds the initial NumPy Q
+comparison. The inherited default remains the face budget. Shared geometry,
+mean, storage and compression are built once; the two legacy surface settings
+and the surface-aware gradient method have separate advection and residual
+outputs. The gradient method integrates the temperature anomaly and adds only
+the surface anomaly motion term. See the
+[implementation and validation record](flux-gradients-comparison/gradient-advection-validation.md)
+for core/support views, atmospheric vertical reconstruction, horizontal terrain
+exposure, diagnostics, exact reference tests and deferred work. This extension
+does not change production branch authority or the raw staging schema.

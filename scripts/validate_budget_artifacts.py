@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -32,6 +32,7 @@ class ValidationProfile:
     benchmark_variables: bool
     png_count: int
     required_pngs: tuple[str, ...]
+    advection_comparison: bool = False
 
 
 PROFILES = {
@@ -138,6 +139,349 @@ CORE_REQUIRED = (
     "mass_flux_contribution_top",
     "abs_mass_advection_residual_fraction",
 )
+
+COMPARISON_PNGS = ("gradient_advection_comparison.png", "gradient_terrain_exposure.png")
+for _name, _bottom, _top in (
+    ("gradient-fixed-500-300-2021", "pressure_level", 30000.0),
+    ("gradient-surface-500-2021", "surface_pressure", 50000.0),
+):
+    _base = PROFILES["fixed-500-300-2021"]
+    PROFILES[_name] = replace(
+        _base,
+        time_end="2021-10-31T22:00:00",
+        time_count=4414,
+        input_end="2021-10-31T23:00:00",
+        zg_top_pressure=_top,
+        zg_bottom=_bottom,
+        zg_bottom_pressure=50000.0 if _bottom == "pressure_level" else None,
+        allow_bottom_overflow=_bottom == "surface_pressure",
+        png_count=12,
+        required_pngs=(*_base.required_pngs, *COMPARISON_PNGS),
+        advection_comparison=True,
+    )
+
+
+def _comparison_expected_identities(ds):
+    """Independent output algebra, distinct from physical closure acceptance."""
+    expected = {
+        "advection_flux_no_surface": ds.advection_term,
+        "gradient_advection_term": ds.horizontal_gradient_advection_term
+        + ds.vertical_gradient_advection_term,
+        "gradient_advection_with_boundary_term": ds.gradient_advection_term
+        + ds.surface_anomaly_motion_term,
+        "gradient_diabatic_term": ds.dT_dt
+        - ds.gradient_advection_with_boundary_term
+        - ds.adiabatic_term,
+        "diabatic_flux_surface": ds.dT_dt
+        - ds.advection_flux_surface
+        - ds.adiabatic_term,
+        "flux_surface_effect": ds.advection_flux_surface - ds.advection_term,
+        "advection_method_difference": ds.advection_term
+        - ds.gradient_advection_with_boundary_term,
+        "surface_advection_method_difference": ds.advection_flux_surface
+        - ds.gradient_advection_with_boundary_term,
+        "advection_flux_surface": _sum_present(ds, "flux_surface_contribution"),
+        "net_mass_advection_surface": _sum_present(ds, "mass_surface_contribution"),
+        "storage_product_rule_defect": ds.dT_dt - ds.dT_dt_2,
+        "boundary_volume_tendency_defect": ds.dV_dt - ds.boundary_volume_tendency,
+        "advection_discrete_identity_defect": ds.surface_advection_method_difference
+        + ds.temperature_weighted_divergence_term
+        - ds.kinematic_surface_boundary_defect_term,
+    }
+    for direction in ("horizontal", "zonal", "meridional"):
+        prefix = f"{direction}_terrain"
+        expected[f"{direction}_gradient_advection_term"] = (
+            ds[f"{prefix}_affected_advection_term"]
+            + ds[f"{prefix}_unaffected_advection_term"]
+        )
+        expected[f"{prefix}_affected_volume_percent"] = (
+            100 * ds[f"{prefix}_affected_volume"] / ds.domain_volume
+        )
+    return expected
+
+
+def _validate_reduction_identity(name, actual, expected, scale):
+    """Independent sums use the declared geometry precision and gross magnitude.
+
+    Summing each partition separately changes reduction order. A signed net
+    can also approach zero through cancellation, so it is not a roundoff scale.
+    This does not alter the strict legacy-reference or output-algebra checks.
+    """
+    residual = abs(actual - expected)
+    tolerance = 64 * np.finfo(np.float64).eps * np.maximum(scale, 1.0)
+    _require(
+        bool((residual <= tolerance).all()),
+        f"Reduction identity {name!r} exceeds the declared precision scale.",
+    )
+    return {
+        "max_abs_residual": float(residual.max()),
+        "tolerance": float(tolerance.max()),
+    }
+
+
+def _validate_comparison_dataset(ds):
+    required = {
+        "advection_flux_no_surface",
+        "advection_flux_surface",
+        "net_mass_advection_surface",
+        "horizontal_gradient_advection_term",
+        "vertical_gradient_advection_term",
+        "gradient_advection_term",
+        "surface_anomaly_motion_term",
+        "gradient_advection_with_boundary_term",
+        "gradient_diabatic_term",
+        "diabatic_flux_surface",
+        "flux_surface_effect",
+        "advection_method_difference",
+        "surface_advection_method_difference",
+        "gradient_covered_volume",
+        "gradient_missing_volume",
+        "vertical_raw_underground_donor_volume",
+        "boundary_volume_tendency",
+        "boundary_volume_tendency_defect",
+        "storage_product_rule_defect",
+        "vertical_surface_donor_gap_min",
+        "vertical_surface_donor_gap_max",
+        "vertical_surface_collision_count",
+        "temperature_weighted_divergence_term",
+        "native_surface_boundary_defect_term",
+        "kinematic_surface_boundary_defect_term",
+        "advection_discrete_identity_defect",
+        "boundary_motion_covered_area",
+        "vertical_donor_pressure_min",
+        "vertical_donor_pressure_max",
+        "vertical_donor_span_max",
+        "vertical_donor_separation_min",
+        "vertical_stencil_spacing_ratio_max",
+        "surface_omega_native_minus_kinematic_mean",
+        "surface_omega_native_minus_kinematic_rms",
+        "surface_omega_kinematic_minus_qs_mean",
+    }
+    volume_indicators = (
+        "occupied_underground_center",
+        "surface_cut",
+        "overflow",
+        "vertical_boundary_reconstruction",
+        "vertical_reduced_order",
+        "vertical_centered_Q",
+        "vertical_one_sided_Q",
+        "vertical_two_node",
+    )
+    for name in volume_indicators:
+        required.update((f"{name}_volume", f"{name}_volume_percent"))
+    for reason in (
+        "center_underground",
+        "zonal_donor_underground",
+        "meridional_donor_underground",
+    ):
+        required.add(f"horizontal_{reason}_volume")
+    faces = ["west", "east", "south", "north", "top"]
+    if "flux_contribution_bottom" in ds:
+        faces.append("bottom")
+    for face in faces:
+        required.update(
+            (f"flux_surface_contribution_{face}", f"mass_surface_contribution_{face}")
+        )
+    for direction in ("horizontal", "zonal", "meridional"):
+        required.update(
+            f"{direction}_terrain_{suffix}"
+            for suffix in (
+                "affected_volume",
+                "affected_volume_percent",
+                "affected_advection_term",
+                "unaffected_advection_term",
+                "affected_absolute_advection_term",
+                "affected_absolute_percent",
+            )
+        )
+        required.update(
+            (
+                f"{direction}_gradient_advection_term",
+                f"{direction}_absolute_advection_term",
+            )
+        )
+    _require(
+        required <= set(ds),
+        f"Missing comparison variables: {sorted(required - set(ds))}",
+    )
+    for name, value in {
+        "advection_comparison": "flux-gradient-surface",
+        "advection_comparison_version": "Q-v1",
+        "vertical_gradient_method": "Q",
+        "vertical_derivative_backend": "numpy.gradient",
+        "vertical_pressure_units": "Pa",
+        "vertical_derivative_edge_order": 2,
+        "surface_proxy_policy": "near_surface_proxy",
+        "surface_height_correction": "none",
+        "horizontal_gradient_policy": "native_horizontal_with_terrain_exposure",
+        "surface_donor_minimum_separation_pa": 1.0,
+    }.items():
+        _require(ds.attrs.get(name) == value, f"Unexpected comparison metadata: {name}")
+    _require(
+        bool(ds.attrs.get("vertical_derivative_numpy_version")),
+        "Missing NumPy version.",
+    )
+    core = json.loads(ds.attrs.get("gradient_core_levels_pa", "[]"))
+    support = json.loads(ds.attrs.get("gradient_support_levels_pa", "[]"))
+    mapping = json.loads(ds.attrs.get("gradient_core_support_indices", "[]"))
+    _require(
+        bool(core) and len(core) == len(mapping), "Missing core/support provenance."
+    )
+    _require(
+        all(0 <= i < len(support) and support[i] == p for i, p in zip(mapping, core)),
+        "Incorrect core/support mapping.",
+    )
+    legacy = set(json.loads(ds.attrs.get("comparison_reference_variables", "[]")))
+    _require(set(CORE_REQUIRED) <= legacy, "Incomplete legacy projection.")
+    _require(legacy <= set(ds), "Declared legacy projection contains missing fields.")
+    _require(not legacy & required, "Comparison fields cannot be legacy exemptions.")
+    _require(
+        not any("gradient_surface_sensitivity" in name for name in ds),
+        "Method I is not implemented.",
+    )
+    for name in set(ds) - legacy:
+        _require(
+            ds[name].dims == ("time",), f"Unexpected comparison dimensions: {name}."
+        )
+        if name not in {
+            f"{direction}_terrain_affected_absolute_percent"
+            for direction in ("horizontal", "zonal", "meridional")
+        }:
+            _require(
+                bool(np.isfinite(ds[name]).all()),
+                f"Nonfinite comparison field: {name}.",
+            )
+        expected_units = "K m2 Pa s-1"
+        if name.endswith("_percent"):
+            expected_units = "%"
+        elif name.endswith("_volume"):
+            expected_units = "m2 Pa"
+        elif name.endswith("_area"):
+            expected_units = "m2"
+        elif "donor_" in name and name.endswith(("_min", "_max")):
+            expected_units = "Pa"
+        elif name.endswith("_count") or name == "vertical_stencil_spacing_ratio_max":
+            expected_units = "1"
+        elif name.startswith("surface_omega_"):
+            expected_units = "Pa s-1"
+        elif (
+            name.startswith(("boundary_volume_tendency", "mass_surface_contribution_"))
+            or name == "net_mass_advection_surface"
+        ):
+            expected_units = "m2 Pa s-1"
+        _require(
+            ds[name].attrs.get("units") == expected_units, f"Incorrect units on {name}."
+        )
+    identities = {}
+    for name, expected in _comparison_expected_identities(ds).items():
+        direction = name.removesuffix("_gradient_advection_term")
+        if direction in ("horizontal", "zonal", "meridional"):
+            identities[name] = _validate_reduction_identity(
+                name, ds[name], expected, ds[f"{direction}_absolute_advection_term"]
+            )
+        else:
+            identities[name] = _validate_identity(name, ds[name], expected)
+    identities["horizontal_gradient_components"] = _validate_reduction_identity(
+        "horizontal_gradient_components",
+        ds.horizontal_gradient_advection_term,
+        ds.zonal_gradient_advection_term + ds.meridional_gradient_advection_term,
+        ds.zonal_absolute_advection_term + ds.meridional_absolute_advection_term,
+    )
+    for name in volume_indicators:
+        measure = ds[f"{name}_volume"]
+        _require(
+            bool(((measure >= 0) & (measure <= ds.domain_volume * (1 + 1e-12))).all()),
+            f"Invalid {name} volume.",
+        )
+        identities[f"{name}_volume_percent"] = _validate_identity(
+            f"{name}_volume_percent",
+            ds[f"{name}_volume_percent"],
+            100 * measure / ds.domain_volume,
+        )
+    identities["vertical_stencil_volume_partition"] = _validate_reduction_identity(
+        "vertical_stencil_volume_partition",
+        ds.vertical_centered_Q_volume
+        + ds.vertical_one_sided_Q_volume
+        + ds.vertical_two_node_volume
+        + ds.vertical_boundary_reconstruction_volume,
+        ds.domain_volume,
+        ds.domain_volume,
+    )
+    identities["vertical_reduced_order_volume"] = _validate_reduction_identity(
+        "vertical_reduced_order_volume",
+        ds.vertical_reduced_order_volume,
+        ds.vertical_two_node_volume + ds.vertical_boundary_reconstruction_volume,
+        ds.domain_volume,
+    )
+    for direction in ("horizontal", "zonal", "meridional"):
+        prefix = f"{direction}_terrain"
+        numerator = ds[f"{prefix}_affected_absolute_advection_term"]
+        denominator = ds[f"{direction}_absolute_advection_term"]
+        _require(
+            bool(((numerator >= 0) & (numerator <= denominator * (1 + 1e-12))).all()),
+            "Invalid absolute exposure sums.",
+        )
+        percent = ds[f"{prefix}_affected_absolute_percent"]
+        positive = denominator > 0
+        _require(
+            bool((np.isfinite(percent) == positive).all()),
+            "Undefined exposure percentage must match a zero denominator.",
+        )
+        _require(
+            bool((np.isnan(percent) | positive).all()),
+            "Undefined exposure percentages must be NaN, not infinity.",
+        )
+        if bool(positive.any()):
+            _validate_identity(
+                f"{prefix}_absolute_ratio",
+                percent.where(positive, drop=True),
+                (100 * numerator / denominator.where(positive)).where(
+                    positive, drop=True
+                ),
+            )
+        for suffix in ("affected_volume_percent", "affected_absolute_percent"):
+            values = ds[f"{prefix}_{suffix}"]
+            _require(
+                bool(
+                    (
+                        (values >= -1e-10) & (values <= 100 + 1e-10) | np.isnan(values)
+                    ).all()
+                ),
+                "Exposure percentage outside 0-100.",
+            )
+    _require(
+        bool(
+            (
+                ds.horizontal_terrain_affected_volume
+                <= ds.zonal_terrain_affected_volume
+                + ds.meridional_terrain_affected_volume
+                + 1e-12 * ds.domain_volume
+            ).all()
+        ),
+        "Horizontal union exposure exceeds directional sum.",
+    )
+    for direction in ("zonal", "meridional"):
+        _require(
+            bool(
+                (
+                    ds.horizontal_terrain_affected_volume + 1e-12 * ds.domain_volume
+                    >= ds[f"{direction}_terrain_affected_volume"]
+                ).all()
+            ),
+            "Horizontal union exposure omits directional volume.",
+        )
+    for name in ("gradient_missing_volume", "vertical_raw_underground_donor_volume"):
+        _require(bool((ds[name] == 0).all()), f"Nonzero {name}.")
+    _validate_identity(
+        "complete_gradient_volume", ds.gradient_covered_volume, ds.domain_volume
+    )
+    scale = 64 * np.finfo(np.float64).eps * ds.domain_volume / 3600
+    _require(
+        bool((abs(ds.boundary_volume_tendency_defect) <= scale).all()),
+        "Boundary volume tendency mismatch.",
+    )
+    return identities
+
 
 BENCHMARK_REQUIRED = (
     "benchmark_mass_flux_net",
@@ -268,6 +612,21 @@ def _validate_provenance(
         "Constant-temperature test was enabled.",
     )
     _require(cli_args.get("write_netcdf") is True, "NetCDF output was disabled.")
+    if profile.advection_comparison:
+        _require(
+            cli_args.get("advection_comparison") == "flux-gradient-surface",
+            "Comparison preset missing from provenance.",
+        )
+        resolved = info.get("advection_comparison", {})
+        _require(
+            resolved.get("vertical_gradient_method") == "Q",
+            "Resolved Q provenance missing.",
+        )
+        _require(
+            info.get("input_requirements")
+            == {"winds": "full", "surface_fields": True, "pressure_view": "support"},
+            "Incorrect comparison input union.",
+        )
 
 
 def _validate_identity(
@@ -304,9 +663,9 @@ def _sum_present(ds: xr.Dataset, prefix: str) -> xr.DataArray:
 
 def _validate_dataset(ds: xr.Dataset, profile: ValidationProfile) -> dict:
     required = list(CORE_REQUIRED)
-    if not profile.benchmark_variables:
+    if profile.zg_bottom == "pressure_level":
         required.extend(("flux_contribution_bottom", "mass_flux_contribution_bottom"))
-    else:
+    if profile.benchmark_variables:
         required.extend(BENCHMARK_REQUIRED)
     missing = sorted(set(required) - set(ds.data_vars))
     _require(not missing, f"Missing required variables: {missing}")
@@ -330,6 +689,14 @@ def _validate_dataset(ds: xr.Dataset, profile: ValidationProfile) -> dict:
         name
         for name in ds.data_vars
         if not np.isfinite(np.asarray(ds[name].values)).all()
+        and not (
+            profile.advection_comparison
+            and name
+            in {
+                f"{direction}_terrain_affected_absolute_percent"
+                for direction in ("horizontal", "zonal", "meridional")
+            }
+        )
     ]
     _require(not nonfinite, f"Nonfinite output variables: {nonfinite}")
     _require(bool((ds["domain_volume"] > 0).all()), "domain_volume must be positive.")
@@ -429,6 +796,14 @@ def _validate_dataset(ds: xr.Dataset, profile: ValidationProfile) -> dict:
                 expected,
             )
 
+    if profile.advection_comparison:
+        identities.update(_validate_comparison_dataset(ds))
+        if profile.zg_bottom == "pressure_level":
+            _require(
+                bool((ds.surface_anomaly_motion_term == 0).all()),
+                "Fixed slab has nonzero B-prime.",
+            )
+
     return {
         "time_count": profile.time_count,
         "time_start": str(time[0]),
@@ -469,6 +844,18 @@ def _compare_reference(
     _require(reference_path.is_file(), f"Missing reference NetCDF: {reference_path}")
     with xr.open_dataset(reference_path, engine="h5netcdf") as opened:
         reference = opened.load()
+    if profile.advection_comparison:
+        _validate_comparison_dataset(candidate)
+        projection = json.loads(candidate.attrs["comparison_reference_variables"])
+        _require(
+            set(projection) == set(reference.data_vars),
+            "Declared legacy projection differs from the reference inventory.",
+        )
+        global_attrs = json.loads(
+            candidate.attrs["comparison_reference_global_attributes"]
+        )
+        candidate = candidate[projection].assign_attrs(global_attrs)
+        candidate.attrs = global_attrs
     _require(
         candidate.sizes == reference.sizes,
         "Candidate dimensions differ from reference.",
@@ -596,6 +983,8 @@ def _compare_reference(
     }
     if reference_by_name:
         for name in profile.required_pngs:
+            if profile.advection_comparison and name in COMPARISON_PNGS:
+                continue
             _require(name in reference_by_name, f"Reference plot is missing: {name}")
             with (
                 Image.open(candidate_by_name[name]) as candidate_image,
@@ -649,6 +1038,12 @@ def validate_run(
     )
     with xr.open_dataset(netcdf_path, engine="h5netcdf") as opened:
         dataset = opened.load()
+    if profile.advection_comparison:
+        for key, value in info["advection_comparison"].items():
+            _require(
+                dataset.attrs.get(key) == value,
+                f"Run metadata and NetCDF disagree on {key}.",
+            )
     scientific = _validate_dataset(dataset, profile)
     pngs = _png_inventory(run_dir, profile)
 

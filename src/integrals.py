@@ -11,7 +11,34 @@ These functions should be pure and not depend on dataset structure. They take in
 Must not depend on dataset structure.
 """
 
+import numpy as np
 import xarray as xr
+
+
+def covered_integral(field, measure, *, dims, name="integral"):
+    """Strict integral: zero-measure NaNs are harmless; required NaNs fail."""
+    field, measure = xr.align(field, measure, join="exact")
+    product = xr.apply_ufunc(
+        _covered_product,
+        field,
+        measure,
+        kwargs={"name": name},
+        dask="parallelized",
+        output_dtypes=[np.float64],
+        join="exact",
+    )
+    return product.sum(dim=dims, skipna=False).rename(name)
+
+
+def _covered_product(field, measure, *, name):
+    """Validate each bounded compute block, avoiding repeated whole-cube scans."""
+    if not np.all(np.isfinite(measure) & (measure >= 0)):
+        raise ValueError(f"{name}: invalid integration measure.")
+    if not np.all(np.isfinite(field) | (measure == 0)):
+        raise ValueError(
+            f"{name}: missing finite values over positive occupied measure."
+        )
+    return np.where(measure > 0, field, 0.0) * measure
 
 
 def area_integral(

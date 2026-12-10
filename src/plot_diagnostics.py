@@ -12,6 +12,81 @@ from . import terms
 SINGLE_COLUMN_WIDTH_IN = 6
 FULL_TWO_COLUMN_WIDTH_IN = 12
 
+
+def plot_advection_comparison(ds, plot_dir):
+    """Hourly comparisons in one common K/h normalization; no fitted smoothing."""
+    from pathlib import Path
+
+    destination = Path(plot_dir)
+    destination.mkdir(parents=True, exist_ok=True)
+    rate = 3600.0 / ds.domain_volume
+    panels = (
+        (
+            ("advection_flux_no_surface", "Flux: no surface"),
+            ("advection_flux_surface", "Flux: legacy surface"),
+            ("gradient_advection_with_boundary_term", "Gradient Q + boundary"),
+        ),
+        (
+            ("horizontal_gradient_advection_term", "Horizontal gradient"),
+            ("vertical_gradient_advection_term", "Vertical gradient Q"),
+            ("surface_anomaly_motion_term", "Surface anomaly motion"),
+        ),
+        (
+            ("advection_method_difference", "Flux without surface - gradient"),
+            ("surface_advection_method_difference", "Flux with surface - gradient"),
+            ("flux_surface_effect", "Legacy surface effect"),
+        ),
+    )
+    fig, axes = plt.subplots(3, 1, figsize=(12, 10), sharex=True)
+    for ax, series in zip(axes, panels):
+        for name, label in series:
+            ax.plot(ds.time, ds[name] * rate, label=label, linewidth=1)
+        ax.axhline(0, color="0.6", linewidth=0.5)
+        ax.set_ylabel("K h$^{-1}$")
+        ax.legend(loc="best", fontsize=9)
+    axes[0].set_title(
+        "Advection comparison: common volume, mean, storage and compression"
+    )
+    fig.tight_layout()
+    fig.savefig(destination / "gradient_advection_comparison.png", dpi=180)
+    plt.close(fig)
+    fig, axes = plt.subplots(3, 1, figsize=(12, 10), sharex=True)
+    axes[0].plot(
+        ds.time,
+        ds.horizontal_terrain_affected_volume_percent,
+        label="Affected occupied volume",
+    )
+    axes[0].plot(
+        ds.time,
+        ds.horizontal_terrain_affected_absolute_percent,
+        label="Affected absolute horizontal advection",
+    )
+    axes[0].set_ylabel("%")
+    axes[0].set_ylim(-2, 102)
+    for name, label in (
+        ("horizontal_terrain_affected_advection_term", "Affected contribution"),
+        ("horizontal_terrain_unaffected_advection_term", "Unaffected contribution"),
+    ):
+        axes[1].plot(ds.time, ds[name] * rate, label=label)
+    axes[1].set_ylabel("K h$^{-1}$")
+    for name, label in (
+        (
+            "vertical_boundary_reconstruction_volume_percent",
+            "Vertical boundary reconstruction",
+        ),
+        ("occupied_underground_center_volume_percent", "Occupied underground center"),
+        ("overflow_volume_percent", "Overflow"),
+    ):
+        axes[2].plot(ds.time, ds[name], label=label)
+    axes[2].set_ylabel("% of occupied volume")
+    for ax in axes:
+        ax.legend(loc="best", fontsize=9)
+    axes[0].set_title("Terrain exposure indicators: not measured errors or bounds")
+    fig.tight_layout()
+    fig.savefig(destination / "gradient_terrain_exposure.png", dpi=180)
+    plt.close(fig)
+
+
 PAPER_FONT_SIZE_PT = 14
 LEGEND_FONT_SIZE_PT = 10
 LINE_WIDTH_PT = 1
