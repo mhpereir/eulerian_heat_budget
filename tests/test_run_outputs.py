@@ -5,10 +5,10 @@ PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from datetime import datetime
 import json
-from pathlib import Path
 import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 import xarray as xr
@@ -17,11 +17,10 @@ from src.run_outputs import (
     GitProvenance,
     prepare_production_paths,
     prepare_run_paths,
-    ProductionPaths,
     require_output_path,
     require_production_manifest,
-    resolve_production_year,
     resolve_git_provenance,
+    resolve_production_year,
     write_budget_result,
     write_production_manifest,
     write_run_info,
@@ -63,7 +62,7 @@ def test_prepare_run_paths_uses_pbs_jobid(tmp_path):
     paths = prepare_run_paths(
         str(tmp_path),
         env={"PBS_JOBID": "2586030.venus"},
-        now=datetime(2026, 3, 17, 12, 0, 0),
+        now=datetime(2026, 3, 17, 12, 0, 0, tzinfo=timezone.utc),
         pid=99,
     )
 
@@ -73,14 +72,17 @@ def test_prepare_run_paths_uses_pbs_jobid(tmp_path):
     assert Path(paths.plot_dir).is_dir()
     assert Path(paths.metadata_path) == tmp_path / "2586030.venus" / "run_info.json"
     assert Path(paths.output_path) == tmp_path / "2586030.venus" / "heat_budget.nc"
-    assert Path(paths.constant_t_output_path) == tmp_path / "2586030.venus" / "heat_budget_constant_T.nc"
+    assert (
+        Path(paths.constant_t_output_path)
+        == tmp_path / "2586030.venus" / "heat_budget_constant_T.nc"
+    )
 
 
 def test_write_run_info_serializes_specs_to_json(tmp_path):
     paths = prepare_run_paths(
         str(tmp_path),
         env={"PBS_JOBID": "2586030.venus"},
-        now=datetime(2026, 3, 17, 12, 0, 0),
+        now=datetime(2026, 3, 17, 12, 0, 0, tzinfo=timezone.utc),
         pid=99,
     )
 
@@ -126,7 +128,7 @@ def test_write_run_info_serializes_specs_to_json(tmp_path):
         git_provenance=git_provenance,
         cli_args={"lat_min": 40.0, "in_surface_variables": False},
         env={"PBS_JOBID": "2586030.venus"},
-        now=datetime(2026, 3, 17, 12, 30, 0),
+        now=datetime(2026, 3, 17, 12, 30, 0, tzinfo=timezone.utc),
     )
 
     payload = json.loads(Path(metadata_path).read_text())
@@ -151,7 +153,10 @@ def test_prepare_production_paths_creates_shared_layout(tmp_path):
     assert Path(paths.annual_dir) == tmp_path / "production" / "annual"
     assert Path(paths.plot_root) == tmp_path / "production" / "plots"
     assert Path(paths.plot_dir) == tmp_path / "production" / "plots" / "1940"
-    assert Path(paths.output_path) == tmp_path / "production" / "annual" / "heat_budget_1940.nc"
+    assert (
+        Path(paths.output_path)
+        == tmp_path / "production" / "annual" / "heat_budget_1940.nc"
+    )
     assert Path(paths.manifest_path) == tmp_path / "production" / "production_run.json"
     assert Path(paths.annual_dir).is_dir()
     assert Path(paths.plot_dir).is_dir()
@@ -201,7 +206,7 @@ def test_write_production_manifest_serializes_shared_campaign_metadata(tmp_path)
         surface_behaviour=surface_behaviour,
         git_provenance=git_provenance,
         cli_args={"production_output_dir": str(tmp_path / "production")},
-        now=datetime(2026, 4, 6, 10, 0, 0),
+        now=datetime(2026, 4, 6, 10, 0, 0, tzinfo=timezone.utc),
     )
 
     payload = json.loads(Path(manifest_path).read_text())

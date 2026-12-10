@@ -11,6 +11,12 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 from src import budget, grid
+from src.plot_diagnostics import (
+    fig1_benchmark_mass_continuity,
+    fig5_benchmark_comparison,
+    fig6_benchmark_heating_comparison,
+)
+from src.specs import DomainRequest, DomainSpec, SurfaceBehaviour
 from src.terms import (
     _wall_centered_benchmark_flux,
     compute_benchmark_diagnostic_totals,
@@ -18,12 +24,6 @@ from src.terms import (
     compute_full_column_benchmark_terms,
     require_full_column_benchmark_domain,
 )
-from src.plot_diagnostics import (
-    fig1_benchmark_mass_continuity,
-    fig5_benchmark_comparison,
-    fig6_benchmark_heating_comparison,
-)
-from src.specs import DomainRequest, DomainSpec, SurfaceBehaviour
 
 
 def test_wall_centered_benchmark_flux_averages_domain_and_halo_centers():
@@ -253,10 +253,7 @@ def test_compute_full_column_benchmark_terms_matches_equations():
         dims=("lat", "lon"),
         coords={"lat": lat, "lon": lon},
     )
-    vithe_values = (
-        np.arange(5, dtype=float)[:, None, None]
-        * np.full((1, 2, 2), 10.0)
-    )
+    vithe_values = np.arange(5, dtype=float)[:, None, None] * np.full((1, 2, 2), 10.0)
     benchmark_ds = xr.Dataset(
         {
             "vithe": (("time", "lat", "lon"), vithe_values),
@@ -331,14 +328,12 @@ def test_compute_full_column_benchmark_terms_matches_equations():
     npt.assert_allclose(out["benchmark_vimad"], 56.0)
     npt.assert_allclose(out["benchmark_storage_term"], 140.0 * conversion)
     expected_mean = (
-        np.array([140.0, 280.0, 420.0]) * conversion
-        / np.array([110.0, 120.0, 130.0])
+        np.array([140.0, 280.0, 420.0]) * conversion / np.array([110.0, 120.0, 130.0])
     )
     npt.assert_allclose(out["benchmark_T_domain_avg"], expected_mean)
     full_mean = np.arange(5) * 140.0 * conversion / domain_volume.values
     expected_mean_storage = (
-        (full_mean[2:] - full_mean[:-2]) / 2.0
-        * domain_volume.values[1:-1]
+        (full_mean[2:] - full_mean[:-2]) / 2.0 * domain_volume.values[1:-1]
     )
     npt.assert_allclose(
         out["benchmark_mean_temperature_storage_term"],
@@ -597,13 +592,9 @@ def test_fig5_benchmark_comparison_plots_aligned_diagnostic_totals(tmp_path):
     advection_terms = xr.Dataset(
         {
             **{
-                f"mass_flux_contribution_{face}": ("time", np.ones(3))
-                for face in faces
+                f"mass_flux_contribution_{face}": ("time", np.ones(3)) for face in faces
             },
-            **{
-                f"flux_contribution_{face}": ("time", np.ones(3))
-                for face in faces
-            },
+            **{f"flux_contribution_{face}": ("time", np.ones(3)) for face in faces},
             "net_mass_advection": ("time", np.ones(3)),
             "mass_flux_contribution_top": ("time", np.zeros(3)),
             "advection_term": ("time", np.ones(3)),

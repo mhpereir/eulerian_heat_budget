@@ -1,18 +1,19 @@
+#!/usr/bin/env python3
 """Validate yearly staged ARCO shards and build one combined cache catalog."""
 
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
 PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
-from src_arco.campaign import CampaignConfigError  # noqa: E402
-from src_arco.consolidation import consolidate  # noqa: E402
-from src_arco.shard_artifacts import ShardValidationError  # noqa: E402
+from src_arco.campaign import CampaignConfigError
+from src_arco.consolidation import consolidate
+from src_arco.shard_artifacts import ShardValidationError
 
 
 def main() -> None:

@@ -7,24 +7,22 @@ if PROJECT_ROOT not in sys.path:
 
 
 import numpy as np
-import xarray as xr
 import numpy.testing as npt
+import xarray as xr
 
-import pytest
-
-from src import config
-
-from src.specs import DomainRequest, SurfaceBehaviour
 from src.grid import (
     determine_domain,
     get_horizontal_cell_areas,
     get_vertical_cell_areas,
 )
-from src.weights import area_weights_horizontal, area_weights_vertical
+from src.specs import DomainRequest, SurfaceBehaviour
 from src.terms import compute_advective_term, prepare_advective_faces
+from src.weights import area_weights_horizontal, area_weights_vertical
 
 
-def _make_dataset_with_state(*, time, level, lat, lon, u0=0.0, v0=0.0, w0=0.0, T0=300.0, sp0=1000e2):
+def _make_dataset_with_state(
+    *, time, level, lat, lon, u0=0.0, v0=0.0, w0=0.0, T0=300.0, sp0=1000e2
+):
     """
     Build a minimal state dataset on the 'full-cell-start' horizontal convention
     expected by determine_domain().
@@ -109,8 +107,6 @@ def _build_geometry_and_weights(ds_full):
         compat="override",
     )
 
-    
-
     ds_weights_areas = xr.merge(
         [
             area_weights_vertical(ds_halo, spec, surface_spec),
@@ -120,8 +116,6 @@ def _build_geometry_and_weights(ds_full):
     )
 
     return ds_domain, ds_halo, ds_cell_areas, ds_weights_areas, spec, surface_spec
-
-
 
 
 def _build_geometry_and_weights_surface(ds_full):
@@ -152,8 +146,6 @@ def _build_geometry_and_weights_surface(ds_full):
         compat="override",
     )
 
-    
-
     ds_weights_areas = xr.merge(
         [
             area_weights_vertical(ds_halo, spec, surface_spec),
@@ -173,7 +165,7 @@ def test_mass_advection_zero_flow_closed_to_machine_precision():
     ds_full = _make_dataset_with_state(
         time=np.array(["2000-01-01", "2000-01-01T01"], dtype="datetime64[h]"),
         level=[1000e2, 900e2, 800e2, 700e2, 600e2, 500e2],
-        lat=[0.0, 10.0, 20.0, 30.0, 40.0, 50.0],   # cell centers
+        lat=[0.0, 10.0, 20.0, 30.0, 40.0, 50.0],  # cell centers
         lon=[90.0, 100.0, 110.0, 120.0, 130.0, 140.0],
         u0=0.0,
         v0=0.0,
@@ -182,7 +174,9 @@ def test_mass_advection_zero_flow_closed_to_machine_precision():
         sp0=1015e2,
     )
 
-    ds_domain, ds_halo, ds_cell_areas, ds_weights_areas, spec, surface_spec = _build_geometry_and_weights(ds_full)
+    ds_domain, ds_halo, ds_cell_areas, ds_weights_areas, spec, surface_spec = (
+        _build_geometry_and_weights(ds_full)
+    )
 
     ds_domain_adv_trim, ds_faces = prepare_advective_faces(
         ds_domain,
@@ -229,7 +223,7 @@ def test_mass_advection_uniform_zonal_flow_closed_to_machine_precision():
     ds_full = _make_dataset_with_state(
         time=np.array(["2000-01-01", "2000-01-01T01"], dtype="datetime64[h]"),
         level=[1000e2, 900e2, 800e2, 700e2, 600e2, 500e2],
-        lat=[0.0, 10.0, 20.0, 30.0, 40.0, 50.0],   # cell centers
+        lat=[0.0, 10.0, 20.0, 30.0, 40.0, 50.0],  # cell centers
         lon=[90.0, 100.0, 110.0, 120.0, 130.0, 140.0],
         u0=7.5,
         v0=0.0,
@@ -238,7 +232,9 @@ def test_mass_advection_uniform_zonal_flow_closed_to_machine_precision():
         sp0=1015e2,
     )
 
-    ds_domain, ds_halo, ds_cell_areas, ds_weights_areas, spec, surface_spec = _build_geometry_and_weights(ds_full)
+    ds_domain, ds_halo, ds_cell_areas, ds_weights_areas, spec, surface_spec = (
+        _build_geometry_and_weights(ds_full)
+    )
 
     ds_domain_adv_trim, ds_faces = prepare_advective_faces(
         ds_domain,
@@ -289,7 +285,7 @@ def test_mass_advection_uniform_meridional_flow_closed_to_machine_precision():
     ds_full = _make_dataset_with_state(
         time=np.array(["2000-01-01", "2000-01-01T01"], dtype="datetime64[h]"),
         level=[1000e2, 900e2, 800e2, 700e2, 600e2, 500e2],
-        lat=[0.0, 10.0, 20.0, 30.0, 40.0, 50.0],   # cell centers
+        lat=[0.0, 10.0, 20.0, 30.0, 40.0, 50.0],  # cell centers
         lon=[90.0, 100.0, 110.0, 120.0, 130.0, 140.0],
         u0=0.0,
         v0=v0,
@@ -298,7 +294,9 @@ def test_mass_advection_uniform_meridional_flow_closed_to_machine_precision():
         sp0=1015e2,
     )
 
-    ds_domain, ds_halo, ds_cell_areas, ds_weights_areas, spec, surface_spec = _build_geometry_and_weights(ds_full)
+    ds_domain, ds_halo, ds_cell_areas, ds_weights_areas, spec, surface_spec = (
+        _build_geometry_and_weights(ds_full)
+    )
 
     ds_domain_adv_trim, ds_faces = prepare_advective_faces(
         ds_domain,
@@ -318,9 +316,14 @@ def test_mass_advection_uniform_meridional_flow_closed_to_machine_precision():
     )
 
     expected = (
-        v0 * (
-            (ds_cell_areas["A_north"] * ds_weights_areas["W_north"]).sum(dim=("level", "lon"))
-            - (ds_cell_areas["A_south"] * ds_weights_areas["W_south"]).sum(dim=("level", "lon"))
+        v0
+        * (
+            (ds_cell_areas["A_north"] * ds_weights_areas["W_north"]).sum(
+                dim=("level", "lon")
+            )
+            - (ds_cell_areas["A_south"] * ds_weights_areas["W_south"]).sum(
+                dim=("level", "lon")
+            )
         )
     ).astype("float64")
 
@@ -334,12 +337,10 @@ def test_mass_advection_uniform_meridional_flow_closed_to_machine_precision():
     # With constant T, the net heat advection should also vanish if mass closes.
     npt.assert_allclose(
         out["net_heat_advection"].values,
-        -expected.values*T0,
+        -expected.values * T0,
         rtol=1e-10,
         atol=0.0,
     )
-
-
 
 
 def test_mass_advection_uniform_meridional_and_compensating_vertical_flow_closed_to_machine_precision():
@@ -352,7 +353,7 @@ def test_mass_advection_uniform_meridional_and_compensating_vertical_flow_closed
       - A_east == A_west in the current geometry construction
       - north/south fluxes is non-zero because v != 0 and A_south != A_north
       - bottom flux is zero because we're using surface pressure coordinates
-      - top flux is built in order to cancel out the north/south net flux.  
+      - top flux is built in order to cancel out the north/south net flux.
     """
     u0 = 10.0
     v0 = 7.5
@@ -361,7 +362,7 @@ def test_mass_advection_uniform_meridional_and_compensating_vertical_flow_closed
     ds_full = _make_dataset_with_state(
         time=np.array(["2000-01-01", "2000-01-01T01"], dtype="datetime64[h]"),
         level=[1000e2, 900e2, 800e2, 700e2, 600e2, 500e2],
-        lat=[0.0, 10.0, 20.0, 30.0, 40.0, 50.0],   # cell centers
+        lat=[0.0, 10.0, 20.0, 30.0, 40.0, 50.0],  # cell centers
         lon=[90.0, 100.0, 110.0, 120.0, 130.0, 140.0],
         u0=u0,
         v0=v0,
@@ -370,20 +371,26 @@ def test_mass_advection_uniform_meridional_and_compensating_vertical_flow_closed
         sp0=1000e2,
     )
 
-    ds_domain, ds_halo, ds_cell_areas, ds_weights_areas, spec, surface_spec = _build_geometry_and_weights_surface(ds_full)
+    ds_domain, ds_halo, ds_cell_areas, ds_weights_areas, spec, surface_spec = (
+        _build_geometry_and_weights_surface(ds_full)
+    )
 
     F_ns = v0 * (
-        (ds_cell_areas["A_north"] * ds_weights_areas["W_north"]).sum(dim=("level", "lon"))
-        - (ds_cell_areas["A_south"] * ds_weights_areas["W_south"]).sum(dim=("level", "lon"))
-    ) #m/s * m Pa = m2 Pa /s
+        (ds_cell_areas["A_north"] * ds_weights_areas["W_north"]).sum(
+            dim=("level", "lon")
+        )
+        - (ds_cell_areas["A_south"] * ds_weights_areas["W_south"]).sum(
+            dim=("level", "lon")
+        )
+    )  # m/s * m Pa = m2 Pa /s
 
-    A_top_tot = (
-        ds_cell_areas["A_horizontal"] * ds_weights_areas["W_top"]
-    ).sum(dim=("lat", "lon")) # m2
+    A_top_tot = (ds_cell_areas["A_horizontal"] * ds_weights_areas["W_top"]).sum(
+        dim=("lat", "lon")
+    )  # m2
 
-    w_needed = (F_ns / A_top_tot)
+    w_needed = F_ns / A_top_tot
 
-    #ensure its constant with time;
+    # ensure its constant with time;
     npt.assert_allclose(
         w_needed.values,
         w_needed.isel(time=0).values,
@@ -393,12 +400,11 @@ def test_mass_advection_uniform_meridional_and_compensating_vertical_flow_closed
 
     w0 = w_needed.isel(time=0).item()
 
-
     # now rebuild with the compensating vertical velocity
     ds_full = _make_dataset_with_state(
         time=np.array(["2000-01-01", "2000-01-01T01"], dtype="datetime64[h]"),
         level=[1000e2, 900e2, 800e2, 700e2, 600e2, 500e2],
-        lat=[0.0, 10.0, 20.0, 30.0, 40.0, 50.0],   # cell centers
+        lat=[0.0, 10.0, 20.0, 30.0, 40.0, 50.0],  # cell centers
         lon=[90.0, 100.0, 110.0, 120.0, 130.0, 140.0],
         u0=u0,
         v0=v0,
@@ -407,7 +413,9 @@ def test_mass_advection_uniform_meridional_and_compensating_vertical_flow_closed
         sp0=1000e2,
     )
 
-    ds_domain, ds_halo, ds_cell_areas, ds_weights_areas, spec, surface_spec = _build_geometry_and_weights_surface(ds_full)
+    ds_domain, ds_halo, ds_cell_areas, ds_weights_areas, spec, surface_spec = (
+        _build_geometry_and_weights_surface(ds_full)
+    )
 
     ds_domain_adv_trim, ds_faces = prepare_advective_faces(
         ds_domain,
@@ -426,7 +434,6 @@ def test_mass_advection_uniform_meridional_and_compensating_vertical_flow_closed
         True,
     )
 
-    
     # u * A where u~10, A~1e10, flux~1e11. 1e11 * 1e-16 = 1e-5, so we expect mass advection to close to within ~1e-5 of zero due to numerical precision limits.
     npt.assert_allclose(
         out["net_mass_advection"].values,

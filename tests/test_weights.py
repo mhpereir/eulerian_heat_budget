@@ -6,13 +6,12 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
 import numpy as np
-import pytest
 import xarray as xr
 
-from src.specs import DomainRequest, SurfaceBehaviour
 from src.grid import determine_domain, get_horizontal_cell_areas
+from src.specs import DomainRequest, SurfaceBehaviour
 from src.terms import compute_time_derivative, compute_true_domain_volume
-from src.weights import volume_weights, area_weights_vertical, area_weights_horizontal
+from src.weights import area_weights_horizontal, area_weights_vertical, volume_weights
 
 
 def _make_dataset(*, level, lat, lon) -> xr.Dataset:
@@ -76,23 +75,23 @@ def test_volume_weights_surface_and_top_intersections_exact():
       - CV top pressure intersects the top layer (fractional)
     Expect exact fractions.
     """
-    bbox=(0,5,15,20)
+    bbox = (0, 5, 15, 20)
     ds = _make_dataset(
-        level=[1000*100, 900*100, 800*100, 700*100],     # 4 levels
-        lat=[0.0, 1.0, 2.0, 3.0, 4.0, 5.0],              # 5 cell
-        lon=[15., 16., 17., 18., 19., 20.],              # 5 cell
+        level=[1000 * 100, 900 * 100, 800 * 100, 700 * 100],  # 4 levels
+        lat=[0.0, 1.0, 2.0, 3.0, 4.0, 5.0],  # 5 cell
+        lon=[15.0, 16.0, 17.0, 18.0, 19.0, 20.0],  # 5 cell
     )
 
     # CV top at 850 hPa (cuts the upper layer), bottom at surface pressure
     req = _make_request(
         bbox=bbox,
-        zg_top_pressure=790*100,
+        zg_top_pressure=790 * 100,
         zg_bottom="surface_pressure",
         zg_bottom_pressure=None,
         margin_n=1,
     )
     surface_spec = _make_surface_behaviour(allow_bottom_overflow=False)
-    dom, halo, spec = determine_domain(ds, req)
+    dom, _halo, spec = determine_domain(ds, req)
 
     # Define sp such that it cuts the *bottom* layer halfway:
     # If bottom layer is [p_end, p_start] = [90000, 100000], pick sp=95000 => 0.5
@@ -107,7 +106,12 @@ def test_volume_weights_surface_and_top_intersections_exact():
     assert np.isfinite(W.values).all()
 
     # We expect both layers to be 0.5 in this setup
-    np.testing.assert_allclose(W.isel(time=0, lat=0, lon=0).values, np.array([0.5, 1, 0.6, 0]), rtol=0, atol=1e-12)
+    np.testing.assert_allclose(
+        W.isel(time=0, lat=0, lon=0).values,
+        np.array([0.5, 1, 0.6, 0]),
+        rtol=0,
+        atol=1e-12,
+    )
 
     # Sanity: in non-overflow mode, weights must be within [0,1]
     assert float(W.min()) >= 0.0
@@ -115,15 +119,15 @@ def test_volume_weights_surface_and_top_intersections_exact():
 
 
 def test_compute_true_domain_volume_surface_pressure_direct_depth():
-    bbox=(0,4,10,14)
+    bbox = (0, 4, 10, 14)
     ds = _make_dataset(
-        level=[950*100, 850*100, 750*100],
+        level=[950 * 100, 850 * 100, 750 * 100],
         lat=[0.0, 1.0, 2.0, 3.0, 4.0],
         lon=[10.0, 11.0, 12.0, 13.0, 14.0],
     )
     req = _make_request(
         bbox=bbox,
-        zg_top_pressure=800*100,
+        zg_top_pressure=800 * 100,
         zg_bottom="surface_pressure",
         zg_bottom_pressure=None,
         margin_n=1,
@@ -143,15 +147,15 @@ def test_compute_true_domain_volume_surface_pressure_direct_depth():
 
 
 def test_compute_true_domain_volume_derivative_uses_centered_time_axis():
-    bbox=(0,4,10,14)
+    bbox = (0, 4, 10, 14)
     ds = _make_dataset(
-        level=[950*100, 850*100, 750*100],
+        level=[950 * 100, 850 * 100, 750 * 100],
         lat=[0.0, 1.0, 2.0, 3.0, 4.0],
         lon=[10.0, 11.0, 12.0, 13.0, 14.0],
     )
     req = _make_request(
         bbox=bbox,
-        zg_top_pressure=800*100,
+        zg_top_pressure=800 * 100,
         zg_bottom="surface_pressure",
         zg_bottom_pressure=None,
         margin_n=1,
@@ -162,7 +166,9 @@ def test_compute_true_domain_volume_derivative_uses_centered_time_axis():
         ["2000-01-01T00", "2000-01-01T01", "2000-01-01T02", "2000-01-01T03"],
         dtype="datetime64[h]",
     )
-    sp_values = (800 * 100.0) + np.arange(time.size, dtype=float)[:, None, None] * 3600.0
+    sp_values = (800 * 100.0) + np.arange(time.size, dtype=float)[
+        :, None, None
+    ] * 3600.0
     sp_values = np.broadcast_to(
         sp_values,
         (time.size, dom.sizes["lat"], dom.sizes["lon"]),
@@ -190,29 +196,33 @@ def test_compute_true_domain_volume_derivative_uses_centered_time_axis():
 
 
 def test_area_weights_horizontal_binary_top_and_bottom():
-    bbox=(0,4,10,14)
+    bbox = (0, 4, 10, 14)
     ds = _make_dataset(
-        level=[950*100, 850*100, 750*100],     # 3 levels
-        lat=[0.0, 1.0, 2.0, 3.0, 4.0],     # 4 cells
+        level=[950 * 100, 850 * 100, 750 * 100],  # 3 levels
+        lat=[0.0, 1.0, 2.0, 3.0, 4.0],  # 4 cells
         lon=[10.0, 11.0, 12.0, 13.0, 14.0],  # 4 cells
     )
 
     # Choose CV top=90000 and bottom=80000 so both faces exist as pressure-level boundaries
     req = _make_request(
         bbox=bbox,
-        zg_top_pressure=800*100,
+        zg_top_pressure=800 * 100,
         zg_bottom="pressure_level",
-        zg_bottom_pressure=900*100,
+        zg_bottom_pressure=900 * 100,
         margin_n=1,
     )
-    dom, halo, spec = determine_domain(ds, req)
+    dom, _halo, spec = determine_domain(ds, req)
 
     # sp field over the current 3x3 cropped domain
-    sp_vals = np.array([[
-        [950*100, 850*100, 870*100],
-        [750*100, 905*100, 799*100],
-        [901*100, 800*100, 920*100],
-    ]])
+    sp_vals = np.array(
+        [
+            [
+                [950 * 100, 850 * 100, 870 * 100],
+                [750 * 100, 905 * 100, 799 * 100],
+                [901 * 100, 800 * 100, 920 * 100],
+            ]
+        ]
+    )
     dom = _attach_sp(dom, sp_vals=sp_vals)
 
     out = area_weights_horizontal(dom, spec)
@@ -225,10 +235,10 @@ def test_area_weights_horizontal_binary_top_and_bottom():
     assert Wb.dims == ("time", "lat", "lon")
 
     # W_top=1 where sp>900
-    np.testing.assert_array_equal(Wt.values, (sp_vals > 800*100).astype(float))
+    np.testing.assert_array_equal(Wt.values, (sp_vals > 800 * 100).astype(float))
 
     # W_bottom=1 where sp>800
-    np.testing.assert_array_equal(Wb.values, (sp_vals > 900*100).astype(float))
+    np.testing.assert_array_equal(Wb.values, (sp_vals > 900 * 100).astype(float))
 
 
 def test_area_weights_vertical_uses_boundary_slices():
@@ -239,21 +249,21 @@ def test_area_weights_vertical_uses_boundary_slices():
       - north/south average the two halo rows adjacent to the boundary
     The retained boundary points should line up with the interior domain cells.
     """
-    bbox=(0,4,10,14)
+    bbox = (0, 4, 10, 14)
     ds = _make_dataset(
-        level=[950*100, 850*100],                  # 2 levels -> easier expected values
-        lat=[0.0,  1.0,  2.0,  3.0,  4.0],
+        level=[950 * 100, 850 * 100],  # 2 levels -> easier expected values
+        lat=[0.0, 1.0, 2.0, 3.0, 4.0],
         lon=[10.0, 11.0, 12.0, 13.0, 14.0],
     )
     req = _make_request(
         bbox=bbox,
-        zg_top_pressure=880*100,
+        zg_top_pressure=880 * 100,
         zg_bottom="surface_pressure",
         zg_bottom_pressure=None,
         margin_n=1,
     )
     surface_spec = _make_surface_behaviour(allow_bottom_overflow=True)
-    dom, halo, spec = determine_domain(ds, req)
+    _dom, halo, spec = determine_domain(ds, req)
 
     # Halo surface pressure field on the 5x5 halo grid.
     # The wall pressures are taken from the halo-adjacent cell-edge values:
@@ -261,16 +271,20 @@ def test_area_weights_vertical_uses_boundary_slices():
     #   east  = 0.5 * (col-2 + col-1) at interior halo rows
     #   south = 0.5 * (row 0 + row 1) at interior halo cols
     #   north = 0.5 * (row-2 + row-1) at interior halo cols
-    sp_vals = np.array([[
-        [900*100, 910*100, 930*100, 940*100, 950*100],
-        [910*100, 920*100, 910*100, 920*100, 930*100],
-        [920*100, 930*100, 890*100, 900*100, 910*100],
-        [930*100, 940*100, 1200*100, 880*100, 870*100],
-        [940*100, 950*100, 960*100, 970*100, 980*100],
-    ]])
+    sp_vals = np.array(
+        [
+            [
+                [900 * 100, 910 * 100, 930 * 100, 940 * 100, 950 * 100],
+                [910 * 100, 920 * 100, 910 * 100, 920 * 100, 930 * 100],
+                [920 * 100, 930 * 100, 890 * 100, 900 * 100, 910 * 100],
+                [930 * 100, 940 * 100, 1200 * 100, 880 * 100, 870 * 100],
+                [940 * 100, 950 * 100, 960 * 100, 970 * 100, 980 * 100],
+            ]
+        ]
+    )
     halo = _attach_sp(halo, sp_vals=sp_vals)
 
-    out = area_weights_vertical(halo, spec, surface_spec) 
+    out = area_weights_vertical(halo, spec, surface_spec)
 
     for k in ["W_east", "W_west", "W_south", "W_north"]:
         assert k in out
@@ -300,25 +314,41 @@ def test_area_weights_vertical_uses_boundary_slices():
     # With levels [950, 850] hPa, the layer bounds are [900,1000] and [800,900] hPa.
     # For the bottom layer, overflow is allowed, so raw bottom weights may exceed 1 (not tested right now)
 
-    expected_We = np.array([[
-        [0.25, 0.05, 0.00],
-        [0.20, 0.20, 0.00],
-    ]])
+    expected_We = np.array(
+        [
+            [
+                [0.25, 0.05, 0.00],
+                [0.20, 0.20, 0.00],
+            ]
+        ]
+    )
 
-    expected_Ww = np.array([[
-        [0.15, 0.25, 0.35],
-        [0.20, 0.20, 0.20],
-    ]])
+    expected_Ww = np.array(
+        [
+            [
+                [0.15, 0.25, 0.35],
+                [0.20, 0.20, 0.20],
+            ]
+        ]
+    )
 
-    expected_Ws = np.array([[
-        [0.15, 0.20, 0.30],
-        [0.20, 0.20, 0.20],
-    ]])
+    expected_Ws = np.array(
+        [
+            [
+                [0.15, 0.20, 0.30],
+                [0.20, 0.20, 0.20],
+            ]
+        ]
+    )
 
-    expected_Wn = np.array([[
-        [0.45, 1.80, 0.25],
-        [0.20, 0.20, 0.20],
-    ]])
+    expected_Wn = np.array(
+        [
+            [
+                [0.45, 1.80, 0.25],
+                [0.20, 0.20, 0.20],
+            ]
+        ]
+    )
 
     np.testing.assert_allclose(We.values, expected_We, rtol=0, atol=1e-12)
     np.testing.assert_allclose(Ww.values, expected_Ww, rtol=0, atol=1e-12)
@@ -334,21 +364,21 @@ def test_area_weights_vertical_uses_boundary_slices_no_bottom_overflow():
       - north/south average the two halo rows adjacent to the boundary
     The retained boundary points should line up with the interior domain cells.
     """
-    bbox=(0,4,10,14)
+    bbox = (0, 4, 10, 14)
     ds = _make_dataset(
-        level=[950*100, 850*100],                  # 2 levels -> easier expected values
-        lat=[0.0,  1.0,  2.0,  3.0,  4.0],
+        level=[950 * 100, 850 * 100],  # 2 levels -> easier expected values
+        lat=[0.0, 1.0, 2.0, 3.0, 4.0],
         lon=[10.0, 11.0, 12.0, 13.0, 14.0],
     )
     req = _make_request(
         bbox=bbox,
-        zg_top_pressure=880*100,
+        zg_top_pressure=880 * 100,
         zg_bottom="surface_pressure",
         zg_bottom_pressure=None,
         margin_n=1,
     )
     surface_spec = _make_surface_behaviour(allow_bottom_overflow=False)
-    dom, halo, spec = determine_domain(ds, req)
+    _dom, halo, spec = determine_domain(ds, req)
 
     # Halo surface pressure field on the 5x5 halo grid.
     # The wall pressures are taken from the halo-adjacent cell-edge values:
@@ -356,16 +386,20 @@ def test_area_weights_vertical_uses_boundary_slices_no_bottom_overflow():
     #   east  = 0.5 * (col-2 + col-1) at interior halo rows
     #   south = 0.5 * (row 0 + row 1) at interior halo cols
     #   north = 0.5 * (row-2 + row-1) at interior halo cols
-    sp_vals = np.array([[
-        [900*100, 910*100, 930*100, 940*100, 950*100],
-        [910*100, 920*100, 910*100, 920*100, 930*100],
-        [920*100, 930*100, 890*100, 900*100, 910*100],
-        [930*100, 940*100, 1200*100, 880*100, 870*100],
-        [940*100, 950*100, 960*100, 970*100, 980*100],
-    ]])
+    sp_vals = np.array(
+        [
+            [
+                [900 * 100, 910 * 100, 930 * 100, 940 * 100, 950 * 100],
+                [910 * 100, 920 * 100, 910 * 100, 920 * 100, 930 * 100],
+                [920 * 100, 930 * 100, 890 * 100, 900 * 100, 910 * 100],
+                [930 * 100, 940 * 100, 1200 * 100, 880 * 100, 870 * 100],
+                [940 * 100, 950 * 100, 960 * 100, 970 * 100, 980 * 100],
+            ]
+        ]
+    )
     halo = _attach_sp(halo, sp_vals=sp_vals)
 
-    out = area_weights_vertical(halo, spec, surface_spec) 
+    out = area_weights_vertical(halo, spec, surface_spec)
 
     for k in ["W_east", "W_west", "W_south", "W_north"]:
         assert k in out
@@ -395,25 +429,41 @@ def test_area_weights_vertical_uses_boundary_slices_no_bottom_overflow():
     # With levels [950, 850] hPa, the layer bounds are [900,1000] and [800,900] hPa.
     # For the bottom layer, overflow is allowed, so raw bottom weights may exceed 1 (not tested right now)
 
-    expected_We = np.array([[
-        [0.25, 0.05, 0.00],
-        [0.20, 0.20, 0.00],
-    ]])
+    expected_We = np.array(
+        [
+            [
+                [0.25, 0.05, 0.00],
+                [0.20, 0.20, 0.00],
+            ]
+        ]
+    )
 
-    expected_Ww = np.array([[
-        [0.15, 0.25, 0.35],
-        [0.20, 0.20, 0.20],
-    ]])
+    expected_Ww = np.array(
+        [
+            [
+                [0.15, 0.25, 0.35],
+                [0.20, 0.20, 0.20],
+            ]
+        ]
+    )
 
-    expected_Ws = np.array([[
-        [0.15, 0.20, 0.30],
-        [0.20, 0.20, 0.20],
-    ]])
+    expected_Ws = np.array(
+        [
+            [
+                [0.15, 0.20, 0.30],
+                [0.20, 0.20, 0.20],
+            ]
+        ]
+    )
 
-    expected_Wn = np.array([[
-        [0.45, 1.00, 0.25],
-        [0.20, 0.20, 0.20],
-    ]])
+    expected_Wn = np.array(
+        [
+            [
+                [0.45, 1.00, 0.25],
+                [0.20, 0.20, 0.20],
+            ]
+        ]
+    )
 
     np.testing.assert_allclose(We.values, expected_We, rtol=0, atol=1e-12)
     np.testing.assert_allclose(Ww.values, expected_Ww, rtol=0, atol=1e-12)

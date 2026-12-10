@@ -1,14 +1,11 @@
-'''
+"""Legacy budget summary figures with a shared volume normalization."""
 
-'''
 import os
 
-
-import xarray as xr
-import numpy as np
-import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
-
+import matplotlib.pyplot as plt
+import numpy as np
+import xarray as xr
 
 SINGLE_COLUMN_WIDTH_IN = 6
 PAPER_FONT_SIZE_PT = 14
@@ -127,39 +124,41 @@ def _pad_y_limits(ax, fraction: float = 0.12):
 #     plt.close(fig)
 
 
-def plot_budget_terms_hourly(ds_budget: xr.Dataset, smoothing_window: int, plot_dir: str) -> None:
+def plot_budget_terms_hourly(
+    ds_budget: xr.Dataset, smoothing_window: int, plot_dir: str
+) -> None:
 
-    norm_factor            = 1 / ds_budget["domain_volume"]
+    norm_factor = 1 / ds_budget["domain_volume"]
     time_conversion_factor = 3600
 
     # raw hourly data
-    domain_volume = ds_budget["domain_volume"].rolling(time=smoothing_window, center=True).mean().copy()  # smoothing to reduce noise, data is hourly
-    T_domain_avg = ds_budget["T_domain_avg"].rolling(time=smoothing_window, center=True).mean().copy()  # smoothing to reduce noise, data is hourly
-    #ds_budget = ds_budget.rolling(time=smoothing_window, center=True).mean() # smoothing to reduce noise, data is hourly
+    domain_volume = (
+        ds_budget["domain_volume"]
+        .rolling(time=smoothing_window, center=True)
+        .mean()
+        .copy()
+    )  # smoothing to reduce noise, data is hourly
+    T_domain_avg = (
+        ds_budget["T_domain_avg"]
+        .rolling(time=smoothing_window, center=True)
+        .mean()
+        .copy()
+    )  # smoothing to reduce noise, data is hourly
+    # ds_budget = ds_budget.rolling(time=smoothing_window, center=True).mean() # smoothing to reduce noise, data is hourly
     units = "[K/hr]"  # since we are averaging over 24 hours, the units are K/hr
 
     fig, ax = plt.subplots(
-        figsize=_publication_figsize(THREE_PANEL_STACK_ASPECT),
-        nrows=3,
-        sharex=True
+        figsize=_publication_figsize(THREE_PANEL_STACK_ASPECT), nrows=3, sharex=True
     )
 
     # ---------------- Panel 1 ----------------
     # Volume (LHS)
-    line_vol = domain_volume.plot.line(
-        ax=ax[0],
-        add_legend=False,
-        color='C0'
-    )
+    line_vol = domain_volume.plot.line(ax=ax[0], add_legend=False, color="C0")
     ax[0].set_ylabel("V (m$^2$ Pa)")
 
     # Temperature (RHS)
     ax2 = ax[0].twinx()
-    line_T = T_domain_avg.plot.line(
-        ax=ax2,
-        add_legend=False,
-        color='orange'
-    )
+    line_T = T_domain_avg.plot.line(ax=ax2, add_legend=False, color="orange")
     ax2.set_ylabel(r"$\langle T \rangle$ (K)")
 
     _pad_y_limits(ax[0], fraction=0.25)
@@ -176,8 +175,8 @@ def plot_budget_terms_hourly(ds_budget: xr.Dataset, smoothing_window: int, plot_
 
     # ---------------- Panel 2 ---------------
     term_signs = {
-        "advection_term": 1, # flip sign for advection term
-        "adiabatic_term": 1,  
+        "advection_term": 1,  # flip sign for advection term
+        "adiabatic_term": 1,
         "diabatic_term": 1,
         # "residual_heat": 1,
     }
@@ -186,8 +185,10 @@ def plot_budget_terms_hourly(ds_budget: xr.Dataset, smoothing_window: int, plot_
     ddt_TV = ddt_TV.rolling(time=smoothing_window, center=True).mean()
 
     dT_from_dV = (
-        ds_budget["T_domain_avg"] * norm_factor
-    ) * ds_budget["dV_dt"] * time_conversion_factor
+        (ds_budget["T_domain_avg"] * norm_factor)
+        * ds_budget["dV_dt"]
+        * time_conversion_factor
+    )
     dT_from_dV = dT_from_dV.rolling(time=smoothing_window, center=True).mean()
 
     dTT_dt = ds_budget["dT_dt"] * norm_factor * time_conversion_factor
@@ -198,43 +199,52 @@ def plot_budget_terms_hourly(ds_budget: xr.Dataset, smoothing_window: int, plot_
     line_ddt_TV = ddt_TV.plot.line(
         ax=ax[1],
         add_legend=False,
-        color='C1',
+        color="C1",
     )
     lines_dT.append(line_ddt_TV[0])
 
     line_dT_from_dV = dT_from_dV.plot.line(
         ax=ax[1],
         add_legend=False,
-        color='C0',
+        color="C0",
     )
     lines_dT.append(line_dT_from_dV[0])
 
     line_dTT_dt = dTT_dt.plot.line(
         ax=ax[1],
         add_legend=False,
-        color='C2',
+        color="C2",
     )
     lines_dT.append(line_dTT_dt[0])
 
-    ax[1].legend(lines_dT, [
-        r"d/dt$\int T dV$",
-        r"$\langle T \rangle$/V dV/dt",
-        r"d$\langle T \rangle$/dt"
-    ], loc="upper center", ncol=3, fontsize=LEGEND_FONT_SIZE_PT)
+    ax[1].legend(
+        lines_dT,
+        [
+            r"d/dt$\int T dV$",
+            r"$\langle T \rangle$/V dV/dt",
+            r"d$\langle T \rangle$/dt",
+        ],
+        loc="upper center",
+        ncol=3,
+        fontsize=LEGEND_FONT_SIZE_PT,
+    )
 
-    ax[1].axhline(0, color='k', linestyle='-', linewidth=LINE_WIDTH_PT)
+    ax[1].axhline(0, color="k", linestyle="-", linewidth=LINE_WIDTH_PT)
 
     ax[1].set_ylabel(rf"{units}")
 
     # ---------------- Panel 3 ----------------
     lines = []
-    
-    color_terms = {'advection_term': 'k', 'adiabatic_term': 'green', 'diabatic_term': 'red'} #, 'residual_heat': 'brown'
+
+    color_terms = {
+        "advection_term": "k",
+        "adiabatic_term": "green",
+        "diabatic_term": "red",
+    }  # , 'residual_heat': 'brown'
 
     error_var = None
     if "advection_error" in ds_budget.data_vars:
         error_var = "advection_error"
-
 
     for var, label in [
         ("advection_term", "Net Heat Advection"),
@@ -245,16 +255,11 @@ def plot_budget_terms_hourly(ds_budget: xr.Dataset, smoothing_window: int, plot_
         term = term_signs[var] * ds_budget[var] * norm_factor * time_conversion_factor
         term = term.rolling(time=smoothing_window, center=True).mean()
 
-        line = term.plot.line(
-            ax=ax[2],
-            add_legend=False,
-            color=color_terms[var]
-        )
-
+        line = term.plot.line(ax=ax[2], add_legend=False, color=color_terms[var])
 
         if error_var is not None and var in {"advection_term", "diabatic_term"}:
-            error = np.abs(ds_budget[error_var]) * norm_factor  * time_conversion_factor
-            error = error.rolling(time=smoothing_window, center=True).mean() #type:ignore
+            error = np.abs(ds_budget[error_var]) * norm_factor * time_conversion_factor
+            error = error.rolling(time=smoothing_window, center=True).mean()  # type:ignore
             ax[2].fill_between(
                 term["time"].values,
                 (term - error).values,
@@ -268,13 +273,19 @@ def plot_budget_terms_hourly(ds_budget: xr.Dataset, smoothing_window: int, plot_
 
     ax[2].set_ylabel(f" {units}")
     _pad_y_limits(ax[2], fraction=0.15)
-    ax[2].legend(lines, [
-        "Adv.",
-        "Adiab.",
-        "Diab.",
-    ], loc="upper center", ncol=3, fontsize=LEGEND_FONT_SIZE_PT)
+    ax[2].legend(
+        lines,
+        [
+            "Adv.",
+            "Adiab.",
+            "Diab.",
+        ],
+        loc="upper center",
+        ncol=3,
+        fontsize=LEGEND_FONT_SIZE_PT,
+    )
 
-    ax[2].axhline(0, color='k', linestyle='-', linewidth=LINE_WIDTH_PT)
+    ax[2].axhline(0, color="k", linestyle="-", linewidth=LINE_WIDTH_PT)
 
     # Remove duplicate x-labels from upper panels
     ax[0].set_xlabel("")
@@ -283,45 +294,41 @@ def plot_budget_terms_hourly(ds_budget: xr.Dataset, smoothing_window: int, plot_
     ax[2].set_xlabel("Time")
     _apply_stacked_figure_layout(fig, 3)
 
-    out_path = os.path.join(plot_dir, f"budget_terms_timeseries_hourly_smoothwindow_{smoothing_window}.png")
+    out_path = os.path.join(
+        plot_dir, f"budget_terms_timeseries_hourly_smoothwindow_{smoothing_window}.png"
+    )
     plt.savefig(out_path, dpi=300)
     plt.close(fig)
 
 
 def plot_budget_terms_day_bin(ds_budget: xr.Dataset, plot_dir: str) -> None:
-    
-    norm_factor            = 1 / ds_budget["domain_volume"]
+
+    norm_factor = 1 / ds_budget["domain_volume"]
     time_conversion_factor = 3600
 
-    #alternative to smooth, sum over the rolling time window instead of averaging, to preserve the total budget over the window
-    domain_volume = ds_budget["domain_volume"].resample(time="1D").mean()  
-    T_domain_avg  = ds_budget["T_domain_avg"].resample(time="1D").mean()  # mean over 24 hours, data is not a rate
+    # alternative to smooth, sum over the rolling time window instead of averaging, to preserve the total budget over the window
+    domain_volume = ds_budget["domain_volume"].resample(time="1D").mean()
+    T_domain_avg = (
+        ds_budget["T_domain_avg"].resample(time="1D").mean()
+    )  # mean over 24 hours, data is not a rate
     units = "[K/day]"  # since we are summing over 24 hours, the units  are K/day
     # not all terms within ds_budget are time-rate-of-change, so I need to apply the unit conversion from s->hr in the individual terms.
 
     fig, ax = plt.subplots(
-        figsize=_publication_figsize(THREE_PANEL_STACK_ASPECT),
-        nrows=3,
-        sharex=True
+        figsize=_publication_figsize(THREE_PANEL_STACK_ASPECT), nrows=3, sharex=True
     )
 
     # ---------------- Panel 1 ----------------
     # Volume (LHS)
     line_vol = domain_volume.plot.line(
-        ax=ax[0],
-        add_legend=False,
-        color='C0',
-        drawstyle="steps-post"
+        ax=ax[0], add_legend=False, color="C0", drawstyle="steps-post"
     )
     ax[0].set_ylabel("V (m$^2$ Pa)")
 
     # Temperature (RHS)
     ax2 = ax[0].twinx()
     line_T = T_domain_avg.plot.line(
-        ax=ax2,
-        add_legend=False,
-        color='orange',
-        drawstyle="steps-post"
+        ax=ax2, add_legend=False, color="orange", drawstyle="steps-post"
     )
     ax2.set_ylabel(r"$\langle T \rangle$ (K)")
 
@@ -339,65 +346,80 @@ def plot_budget_terms_day_bin(ds_budget: xr.Dataset, plot_dir: str) -> None:
 
     # ---------------- Panel 2 ---------------
     term_signs = {
-        "advection_term": 1, # flip sign for advection term
-        "adiabatic_term": 1,  
+        "advection_term": 1,  # flip sign for advection term
+        "adiabatic_term": 1,
         "diabatic_term": 1,
         # "residual_heat": 1,
     }
 
-    #storage term
-    ddt_TV = ds_budget["d_dt_T"] * norm_factor * time_conversion_factor  # convert to K/hr by dividing by volume and multiplying by T scale (using domain average T as scale)
-    ddt_TV = ddt_TV.resample(time="1D").sum() # sum over 24 hours, data is hourly -> daily
+    # storage term
+    ddt_TV = (
+        ds_budget["d_dt_T"] * norm_factor * time_conversion_factor
+    )  # convert to K/hr by dividing by volume and multiplying by T scale (using domain average T as scale)
+    ddt_TV = ddt_TV.resample(
+        time="1D"
+    ).sum()  # sum over 24 hours, data is hourly -> daily
 
-    #change in internal energy from volume change
-    dT_from_dV = (ds_budget["T_domain_avg"] * norm_factor) * ds_budget['dV_dt'] * time_conversion_factor
-    dT_from_dV = dT_from_dV.resample(time="1D").sum() # sum over 24 hours, data is hourly -> daily
+    # change in internal energy from volume change
+    dT_from_dV = (
+        (ds_budget["T_domain_avg"] * norm_factor)
+        * ds_budget["dV_dt"]
+        * time_conversion_factor
+    )
+    dT_from_dV = dT_from_dV.resample(
+        time="1D"
+    ).sum()  # sum over 24 hours, data is hourly -> daily
 
-    #change in average energy
+    # change in average energy
     # d<T>/dt
-    dTT_dt = ds_budget["dT_dt"] * norm_factor * time_conversion_factor  # convert to K/hr by dividing by volume and multiplying by T scale (using domain average T as scale)
-    dTT_dt = dTT_dt.resample(time="1D").sum() # sum over 24 hours, data is hourly -> daily
+    dTT_dt = (
+        ds_budget["dT_dt"] * norm_factor * time_conversion_factor
+    )  # convert to K/hr by dividing by volume and multiplying by T scale (using domain average T as scale)
+    dTT_dt = dTT_dt.resample(
+        time="1D"
+    ).sum()  # sum over 24 hours, data is hourly -> daily
 
     lines_dT = []
 
     line_ddt_TV = ddt_TV.plot.line(
-        ax=ax[1],
-        add_legend=False,
-        color='C1',
-        drawstyle="steps-post"
+        ax=ax[1], add_legend=False, color="C1", drawstyle="steps-post"
     )
     lines_dT.append(line_ddt_TV[0])
 
     line_dT_from_dV = dT_from_dV.plot.line(
-        ax=ax[1],
-        add_legend=False,
-        color='C0',
-        drawstyle="steps-post"
+        ax=ax[1], add_legend=False, color="C0", drawstyle="steps-post"
     )
     lines_dT.append(line_dT_from_dV[0])
 
     line_dTT_dt = dTT_dt.plot.line(
-        ax=ax[1],
-        add_legend=False,
-        color='C2',
-        drawstyle="steps-post"
+        ax=ax[1], add_legend=False, color="C2", drawstyle="steps-post"
     )
     lines_dT.append(line_dTT_dt[0])
 
-    ax[1].legend(lines_dT, [
-        r"d/dt$\int T dV$",
-        r"$\langle T \rangle$/V dV/dt",
-        r"d$\langle T \rangle$/dt"
-    ], loc="upper center", ncol=3, fontsize=LEGEND_FONT_SIZE_PT)
+    ax[1].legend(
+        lines_dT,
+        [
+            r"d/dt$\int T dV$",
+            r"$\langle T \rangle$/V dV/dt",
+            r"d$\langle T \rangle$/dt",
+        ],
+        loc="upper center",
+        ncol=3,
+        fontsize=LEGEND_FONT_SIZE_PT,
+    )
 
-    ax[1].axhline(0, color='k', linestyle='-', linewidth=LINE_WIDTH_PT)
+    ax[1].axhline(0, color="k", linestyle="-", linewidth=LINE_WIDTH_PT)
 
     ax[1].set_ylabel(rf"{units}")
 
     # ---------------- Panel 3 ----------------
     lines = []
-    
-    color_terms = {'advection_term': 'k', 'adiabatic_term': 'green', 'diabatic_term': 'red'} #, 'residual_heat': 'brown'
+
+    color_terms = {
+        "advection_term": "k",
+        "adiabatic_term": "green",
+        "diabatic_term": "red",
+    }  # , 'residual_heat': 'brown'
 
     error_var = None
     if "advection_error" in ds_budget.data_vars:
@@ -410,18 +432,16 @@ def plot_budget_terms_day_bin(ds_budget: xr.Dataset, plot_dir: str) -> None:
         # ("residual_heat", "Mass Closure Residual")
     ]:
         term = term_signs[var] * ds_budget[var] * norm_factor * time_conversion_factor
-        term = term.resample(time="1D").sum() # sum over 24 hours, data is hourly -> daily
+        term = term.resample(
+            time="1D"
+        ).sum()  # sum over 24 hours, data is hourly -> daily
         line = term.plot.line(
-            ax=ax[2],
-            add_legend=False,
-            color=color_terms[var],
-            drawstyle="steps-post"
+            ax=ax[2], add_legend=False, color=color_terms[var], drawstyle="steps-post"
         )
 
-
         if error_var is not None and var in {"advection_term", "diabatic_term"}:
-            error = np.abs(ds_budget[error_var]) * norm_factor  * time_conversion_factor
-            error = error.resample(time="1D").sum() # type:ignore 
+            error = np.abs(ds_budget[error_var]) * norm_factor * time_conversion_factor
+            error = error.resample(time="1D").sum()  # type:ignore
             ax[2].fill_between(
                 term["time"].values,
                 (term - error).values,
@@ -429,20 +449,25 @@ def plot_budget_terms_day_bin(ds_budget: xr.Dataset, plot_dir: str) -> None:
                 color=color_terms[var],
                 alpha=0.2,
                 linewidth=0,
-                step="post"
+                step="post",
             )
 
         lines.append(line[0])
 
-
     ax[2].set_ylabel(f" {units}")
-    ax[2].legend(lines, [
-        "Adv.",
-        "Adiab.",
-        "Diab.",
-    ], loc="upper center", ncol=3, fontsize=LEGEND_FONT_SIZE_PT)
+    ax[2].legend(
+        lines,
+        [
+            "Adv.",
+            "Adiab.",
+            "Diab.",
+        ],
+        loc="upper center",
+        ncol=3,
+        fontsize=LEGEND_FONT_SIZE_PT,
+    )
 
-    ax[2].axhline(0, color='k', linestyle='-', linewidth=LINE_WIDTH_PT)
+    ax[2].axhline(0, color="k", linestyle="-", linewidth=LINE_WIDTH_PT)
 
     # Remove duplicate x-labels from upper panels
     ax[0].set_xlabel("")
@@ -451,13 +476,17 @@ def plot_budget_terms_day_bin(ds_budget: xr.Dataset, plot_dir: str) -> None:
     _add_major_time_grids(ax)
     ax[2].set_xlabel("Time")
 
-    ymax = max(
-        abs(ax[1].get_ylim()[0]), abs(ax[1].get_ylim()[1]),
-        abs(ax[2].get_ylim()[0]), abs(ax[2].get_ylim()[1]),
-    ) * 1.15
+    ymax = (
+        max(
+            abs(ax[1].get_ylim()[0]),
+            abs(ax[1].get_ylim()[1]),
+            abs(ax[2].get_ylim()[0]),
+            abs(ax[2].get_ylim()[1]),
+        )
+        * 1.15
+    )
     ax[1].set_ylim(-ymax, ymax)
     ax[2].set_ylim(-ymax, ymax)
-
 
     out_path = os.path.join(plot_dir, "budget_terms_timeseries_daily.png")
     _apply_stacked_figure_layout(fig, 3)
@@ -465,16 +494,13 @@ def plot_budget_terms_day_bin(ds_budget: xr.Dataset, plot_dir: str) -> None:
     plt.close(fig)
 
 
-
-
-
 # def plot_diabatic_terms_day_bin(ds_budget: xr.Dataset, plot_dir: str) -> None:
-    
+
 #     norm_factor            = 1 / ds_budget["domain_volume"]
 #     time_conversion_factor = 3600
 
 #     #alternative to smooth, sum over the rolling time window instead of averaging, to preserve the total budget over the window
-#     domain_volume = ds_budget["domain_volume"].resample(time="1D").mean()  
+#     domain_volume = ds_budget["domain_volume"].resample(time="1D").mean()
 #     units = "[K/day]"  # since we are summing over 24 hours, the units  are K/day
 #     # not all terms within ds_budget are time-rate-of-change, so I need to apply the unit conversion from s->hr in the individual terms.
 
@@ -487,7 +513,7 @@ def plot_budget_terms_day_bin(ds_budget: xr.Dataset, plot_dir: str) -> None:
 
 #     term_signs = {
 #         "advection_term": 1, # flip sign for advection term
-#         "adiabatic_term": 1,  
+#         "adiabatic_term": 1,
 #         "diabatic_term": 1,
 #         "residual_heat": 1,
 #     }
@@ -522,7 +548,7 @@ def plot_budget_terms_day_bin(ds_budget: xr.Dataset, plot_dir: str) -> None:
 
 #         if error_var is not None and var in {"advection_term", "diabatic_term"}:
 #             error = np.abs(ds_budget[error_var]) * norm_factor  * time_conversion_factor
-#             error = error.resample(time="1D").sum() # type:ignore 
+#             error = error.resample(time="1D").sum() # type:ignore
 #             ax[0].fill_between(
 #                 term["time"].values,
 #                 (term - error).values,
@@ -612,13 +638,12 @@ def plot_budget_terms_day_bin(ds_budget: xr.Dataset, plot_dir: str) -> None:
 #     plt.close(fig)
 
 
-
-
-
-def plot_constant_T_results(ds_budget: xr.Dataset, ds_test:xr.Dataset, plot_dir: str) -> None:
+def plot_constant_T_results(
+    ds_budget: xr.Dataset, ds_test: xr.Dataset, plot_dir: str
+) -> None:
     # comparison plot between original budget "uncertainty in advection" and test budget net heat advection
 
-    norm_factor            = 1 / ds_budget["domain_volume"]
+    norm_factor = 1 / ds_budget["domain_volume"]
     time_conversion_factor = 3600
 
     fig, ax = plt.subplots(
@@ -627,18 +652,44 @@ def plot_constant_T_results(ds_budget: xr.Dataset, ds_test:xr.Dataset, plot_dir:
         sharex=True,
     )
 
-    ax[0].plot(ds_budget["time"], ds_budget["advection_error"] * norm_factor * time_conversion_factor, label=r"$\delta M T_{scale}$", color='red')
-    ax[0].plot(ds_test["time"], ds_test["advection_term"] * norm_factor * time_conversion_factor, label=r"$\mathcal{F}_{advection}$", color='k')
+    ax[0].plot(
+        ds_budget["time"],
+        ds_budget["advection_error"] * norm_factor * time_conversion_factor,
+        label=r"$\delta M T_{scale}$",
+        color="red",
+    )
+    ax[0].plot(
+        ds_test["time"],
+        ds_test["advection_term"] * norm_factor * time_conversion_factor,
+        label=r"$\mathcal{F}_{advection}$",
+        color="k",
+    )
 
     ax[0].legend(fontsize=LEGEND_FONT_SIZE_PT)
 
-    #integrated quantities
-    dt = (ds_budget["time"][1] - ds_budget["time"][0]).values / np.timedelta64(1, 's')  # time step in seconds
-    integrated_advection_error = (ds_budget["advection_error"] * norm_factor * dt).cumsum(dim="time")
-    integrated_net_heat_advection = (ds_test["advection_term"] * norm_factor * dt).cumsum(dim="time")
+    # integrated quantities
+    dt = (ds_budget["time"][1] - ds_budget["time"][0]).values / np.timedelta64(
+        1, "s"
+    )  # time step in seconds
+    integrated_advection_error = (
+        ds_budget["advection_error"] * norm_factor * dt
+    ).cumsum(dim="time")
+    integrated_net_heat_advection = (
+        ds_test["advection_term"] * norm_factor * dt
+    ).cumsum(dim="time")
 
-    ax[1].plot(ds_budget["time"], integrated_advection_error, label=r"$T_{scale} \int \delta M dt$", color='red')
-    ax[1].plot(ds_test["time"], integrated_net_heat_advection, label=r"$\int \mathcal{F}_{advection} dt$", color='k')
+    ax[1].plot(
+        ds_budget["time"],
+        integrated_advection_error,
+        label=r"$T_{scale} \int \delta M dt$",
+        color="red",
+    )
+    ax[1].plot(
+        ds_test["time"],
+        integrated_net_heat_advection,
+        label=r"$\int \mathcal{F}_{advection} dt$",
+        color="k",
+    )
 
     ax[1].legend(fontsize=LEGEND_FONT_SIZE_PT)
 

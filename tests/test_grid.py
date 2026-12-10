@@ -4,20 +4,21 @@ from pathlib import Path
 PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
-    
+
 import numpy as np
 import pytest
 import xarray as xr
 import xarray.testing as xrt
 
 from src import config
-from src.specs import DomainRequest
 from src.grid import (
     determine_domain,
+    get_cell_volumes,
     get_horizontal_cell_areas,
     get_vertical_cell_areas,
-    get_cell_volumes,
 )
+from src.specs import DomainRequest
+
 
 def _make_dataset(*, level, lat, lon) -> xr.Dataset:
     """
@@ -36,31 +37,39 @@ def _make_dataset(*, level, lat, lon) -> xr.Dataset:
     )
 
 
-def _make_request(*, 
-                  bbox: tuple[float, float, float, float],
-                  margin_n: int,
-    ) -> DomainRequest:
-    
+def _make_request(
+    *,
+    bbox: tuple[float, float, float, float],
+    margin_n: int,
+) -> DomainRequest:
+
     return DomainRequest(
         bbox=bbox,
         margin_n=margin_n,
-        zg_top_pressure=500*100,
+        zg_top_pressure=500 * 100,
         zg_bottom="pressure_level",
-        zg_bottom_pressure=1000*100,
+        zg_bottom_pressure=1000 * 100,
     )
 
 
 def test_determine_domain_crops_to_cells_and_sets_bounds():
 
-    bbox = (0.0, 6.0, 10.0, 15.0) # lat_min, lat_max, lon_min, lon_max
+    bbox = (0.0, 6.0, 10.0, 15.0)  # lat_min, lat_max, lon_min, lon_max
     ds = _make_dataset(
-        level=[1000*100, 900*100, 800*100, 700*100, 600*100, 500*100],  # N_cells=4
-        lat=np.linspace(0,6,7,   endpoint=True),
-        lon=np.linspace(10,15,6, endpoint=True), 
+        level=[
+            1000 * 100,
+            900 * 100,
+            800 * 100,
+            700 * 100,
+            600 * 100,
+            500 * 100,
+        ],  # N_cells=4
+        lat=np.linspace(0, 6, 7, endpoint=True),
+        lon=np.linspace(10, 15, 6, endpoint=True),
     )
 
-    print(ds["lat"].values) # [0. 1.2 2.4 3.6 4.8 6.]
-    print(ds["lon"].values) # [10. 11.25 12.5 13.75 15.]
+    print(ds["lat"].values)  # [0. 1.2 2.4 3.6 4.8 6.]
+    print(ds["lon"].values)  # [10. 11.25 12.5 13.75 15.]
 
     dom, halo, spec = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
 
@@ -73,19 +82,24 @@ def test_determine_domain_crops_to_cells_and_sets_bounds():
     assert halo.sizes["lon"] == 6
     assert halo.sizes["level"] == 6
 
-    
     # bounds live on the same dims
-    np.testing.assert_allclose(dom["lat_start"].values, np.array([0.5, 1.5, 2.5, 3.5, 4.5]))
-    np.testing.assert_allclose(dom["lat_end"].values,   np.array([1.5, 2.5, 3.5, 4.5, 5.5]))
-    np.testing.assert_allclose(dom["lon_start"].values, np.array([10.5, 11.5, 12.5, 13.5]))
-    np.testing.assert_allclose(dom["lon_end"].values,   np.array([11.5, 12.5, 13.5, 14.5]))
-
+    np.testing.assert_allclose(
+        dom["lat_start"].values, np.array([0.5, 1.5, 2.5, 3.5, 4.5])
+    )
+    np.testing.assert_allclose(
+        dom["lat_end"].values, np.array([1.5, 2.5, 3.5, 4.5, 5.5])
+    )
+    np.testing.assert_allclose(
+        dom["lon_start"].values, np.array([10.5, 11.5, 12.5, 13.5])
+    )
+    np.testing.assert_allclose(
+        dom["lon_end"].values, np.array([11.5, 12.5, 13.5, 14.5])
+    )
 
     # lat/lon remain the selected cell centers
     np.testing.assert_allclose(dom["lat"].values, np.array([1.0, 2.0, 3.0, 4.0, 5.0]))
     np.testing.assert_allclose(dom["lon"].values, np.array([11.0, 12.0, 13.0, 14.0]))
 
-    
     # attrs store true domain edges
     assert dom.attrs["lat_min"] == 0.5
     assert dom.attrs["lat_max"] == 5.5
@@ -96,9 +110,9 @@ def test_determine_domain_crops_to_cells_and_sets_bounds():
     assert spec.lat_max == 5.5
     assert spec.lon_min == 10.5
     assert spec.lon_max == 14.5
-    assert spec.zg_top_pressure == 500*100
+    assert spec.zg_top_pressure == 500 * 100
     assert spec.zg_bottom == "pressure_level"
-    assert spec.zg_bottom_pressure == 1000*100
+    assert spec.zg_bottom_pressure == 1000 * 100
 
     # traceability ids exist on the same dims
     np.testing.assert_array_equal(dom["lat_cell_id"].values, np.array([1, 2, 3, 4, 5]))
@@ -140,11 +154,11 @@ def test_determine_domain_preserves_staged_pressure_bounds():
 
 
 def test_horizontal_cell_areas_shape_and_positive():
-    bbox=(0,40,100,130)
+    bbox = (0, 40, 100, 130)
     ds = _make_dataset(
-        level=[1000*100, 900*100, 800*100, 700*100, 600*100, 500*100],
-        lat=[0.0, 10.0, 20.0, 30.0, 40.0],      # N_start=5 => N_cells=4
-        lon=[100.0, 110.0, 120.0, 130.0],        # N_start=4 => N_cells=3
+        level=[1000 * 100, 900 * 100, 800 * 100, 700 * 100, 600 * 100, 500 * 100],
+        lat=[0.0, 10.0, 20.0, 30.0, 40.0],  # N_start=5 => N_cells=4
+        lon=[100.0, 110.0, 120.0, 130.0],  # N_start=4 => N_cells=3
     )
     dom, _, _ = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
 
@@ -158,13 +172,13 @@ def test_horizontal_cell_areas_shape_and_positive():
 
 
 def test_horizontal_cell_areas_analytic_regular_grid():
-    bbox=(0,40,100,130)
+    bbox = (0, 40, 100, 130)
     ds = _make_dataset(
-        level=[1000*100, 900*100, 800*100, 700*100, 600*100, 500*100],
-        lat=[0.0, 10.0, 20.0, 30.0, 40.0],      # N_start=5 => N_cells=4
-        lon=[100.0, 110.0, 120.0, 130.0],        # N_start=4 => N_cells=3
+        level=[1000 * 100, 900 * 100, 800 * 100, 700 * 100, 600 * 100, 500 * 100],
+        lat=[0.0, 10.0, 20.0, 30.0, 40.0],  # N_start=5 => N_cells=4
+        lon=[100.0, 110.0, 120.0, 130.0],  # N_start=4 => N_cells=3
     )
-    dom, halo, _ = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
+    dom, _halo, _ = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
 
     A = get_horizontal_cell_areas(dom)
 
@@ -177,18 +191,18 @@ def test_horizontal_cell_areas_analytic_regular_grid():
     lon_e = np.deg2rad(np.array([115.0, 125.0]))
     d_lon = np.abs(lon_e - lon_s)  # (2,)
 
-    expected = (config.R_earth ** 2) * d_sin_lat[:, None] * d_lon[None, :]
+    expected = (config.R_earth**2) * d_sin_lat[:, None] * d_lon[None, :]
     np.testing.assert_allclose(A.values, expected, rtol=1e-12, atol=0.0)
 
 
 def test_vertical_cell_areas_shapes_and_symmetries():
-    bbox=(0,40,100,130)
+    bbox = (0, 40, 100, 130)
     ds = _make_dataset(
-        level=[1000*100, 900*100, 800*100, 700*100, 600*100, 500*100],
+        level=[1000 * 100, 900 * 100, 800 * 100, 700 * 100, 600 * 100, 500 * 100],
         lat=[0.0, 10.0, 20.0, 30.0, 40.0],
         lon=[100.0, 110.0, 120.0, 130.0],
     )
-    dom, halo, _ = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
+    _dom, halo, _ = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
 
     walls = get_vertical_cell_areas(halo)
 
@@ -209,18 +223,20 @@ def test_vertical_cell_areas_shapes_and_symmetries():
         assert np.all(arr.values > 0.0)
 
     # east and west are geometrically identical here (same dy, dp)
-    np.testing.assert_allclose(walls["A_east"].values, walls["A_west"].values, rtol=1e-12, atol=0.0)
+    np.testing.assert_allclose(
+        walls["A_east"].values, walls["A_west"].values, rtol=1e-12, atol=0.0
+    )
 
 
 def test_vertical_cell_areas_analytic_regular_grid():
     # Use a simple regular grid so analytic expectations are clear.
-    bbox=(0,40,100,130)
+    bbox = (0, 40, 100, 130)
     ds = _make_dataset(
-        level=[1000*100, 900*100, 800*100, 700*100, 600*100, 500*100],
-        lat=[0.0, 10.0, 20.0, 30.0, 40.0],      # N_start=5 => N_cells=4
-        lon=[100.0, 110.0, 120.0, 130.0],        # N_start=4 => N_cells=3
+        level=[1000 * 100, 900 * 100, 800 * 100, 700 * 100, 600 * 100, 500 * 100],
+        lat=[0.0, 10.0, 20.0, 30.0, 40.0],  # N_start=5 => N_cells=4
+        lon=[100.0, 110.0, 120.0, 130.0],  # N_start=4 => N_cells=3
     )
-    dom, halo, _ = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
+    _dom, halo, _ = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
 
     walls = get_vertical_cell_areas(halo)
 
@@ -244,23 +260,31 @@ def test_vertical_cell_areas_analytic_regular_grid():
     expected_south = expected_dp[:, None] * expected_dx_south[None, :]
     expected_north = expected_dp[:, None] * expected_dx_north[None, :]
 
-    np.testing.assert_allclose(walls["A_east"].values, expected_east, rtol=1e-12, atol=0.0)
-    np.testing.assert_allclose(walls["A_west"].values, expected_east, rtol=1e-12, atol=0.0)
-    np.testing.assert_allclose(walls["A_south"].values, expected_south, rtol=1e-12, atol=0.0)
-    np.testing.assert_allclose(walls["A_north"].values, expected_north, rtol=1e-12, atol=0.0)
+    np.testing.assert_allclose(
+        walls["A_east"].values, expected_east, rtol=1e-12, atol=0.0
+    )
+    np.testing.assert_allclose(
+        walls["A_west"].values, expected_east, rtol=1e-12, atol=0.0
+    )
+    np.testing.assert_allclose(
+        walls["A_south"].values, expected_south, rtol=1e-12, atol=0.0
+    )
+    np.testing.assert_allclose(
+        walls["A_north"].values, expected_north, rtol=1e-12, atol=0.0
+    )
 
     # Because cos(lat) differs at 0 vs 30, south != north
     assert not np.allclose(walls["A_south"].values, walls["A_north"].values)
 
 
 def test_cell_volumes_strict_identity():
-    bbox=(0,40,100,130)
+    bbox = (0, 40, 100, 130)
     ds = _make_dataset(
-        level=[1000*100, 900*100, 800*100, 700*100, 600*100, 500*100],
-        lat=[0.0, 10.0, 20.0, 30.0, 40.0],      # N_start=5 => N_cells=4
-        lon=[100.0, 110.0, 120.0, 130.0],        # N_start=4 => N_cells=3
+        level=[1000 * 100, 900 * 100, 800 * 100, 700 * 100, 600 * 100, 500 * 100],
+        lat=[0.0, 10.0, 20.0, 30.0, 40.0],  # N_start=5 => N_cells=4
+        lon=[100.0, 110.0, 120.0, 130.0],  # N_start=4 => N_cells=3
     )
-    dom, halo, _ = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
+    _dom, halo, _ = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
 
     V = get_cell_volumes(halo).astype("float64")
     A = get_horizontal_cell_areas(halo).astype("float64")
@@ -272,13 +296,13 @@ def test_cell_volumes_strict_identity():
 
 
 def test_cell_volumes_trapezoid_wall_sanity():
-    bbox=(0,40,100,130)
+    bbox = (0, 40, 100, 130)
     ds = _make_dataset(
-        level=[1000*100, 900*100, 800*100, 700*100, 600*100, 500*100],
-        lat=[0.0, 10.0, 20.0, 30.0, 40.0],      # N_start=5 => N_cells=4
-        lon=[100.0, 110.0, 120.0, 130.0],        # N_start=4 => N_cells=3
+        level=[1000 * 100, 900 * 100, 800 * 100, 700 * 100, 600 * 100, 500 * 100],
+        lat=[0.0, 10.0, 20.0, 30.0, 40.0],  # N_start=5 => N_cells=4
+        lon=[100.0, 110.0, 120.0, 130.0],  # N_start=4 => N_cells=3
     )
-    dom, halo, _ = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
+    dom, _halo, _ = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
 
     V = get_cell_volumes(dom).astype("float64")
     walls = get_vertical_cell_areas(dom).astype("float64")
@@ -308,13 +332,15 @@ def test_determine_domain_halo_core_aligns_by_isel_1_minus1():
     Assumes determine_domain creates cell-centered lat/lon and also attaches
     *_start/_end coords (lat_start/lat_end/lon_start/lon_end).
     """
-    bbox=(0,40,100,130)
+    bbox = (0, 40, 100, 130)
     ds = _make_dataset(
-        level=[1000*100, 900*100, 800*100, 700*100, 600*100, 500*100],
-        lat=[0.0, 10.0, 20.0, 30.0, 40.0],      # N_start=5 => N_cells=4
-        lon=[100.0, 110.0, 120.0, 130.0],        # N_start=4 => N_cells=3
+        level=[1000 * 100, 900 * 100, 800 * 100, 700 * 100, 600 * 100, 500 * 100],
+        lat=[0.0, 10.0, 20.0, 30.0, 40.0],  # N_start=5 => N_cells=4
+        lon=[100.0, 110.0, 120.0, 130.0],  # N_start=4 => N_cells=3
     )
-    ds_domain, ds_halo, _spec = determine_domain(ds, _make_request(bbox=bbox, margin_n=1))
+    ds_domain, ds_halo, _spec = determine_domain(
+        ds, _make_request(bbox=bbox, margin_n=1)
+    )
 
     core = ds_halo.isel(lat=slice(1, -1), lon=slice(1, -1))
 

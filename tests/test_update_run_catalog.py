@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = PROJECT_ROOT / "archive" / "scripts" / "update_run_catalog.py"
 SPEC = importlib.util.spec_from_file_location("update_run_catalog", MODULE_PATH)
@@ -52,7 +51,9 @@ def test_catalog_uses_supported_source_union_and_missing_markers(tmp_path):
         encoding="utf-8",
     )
     (logs_dir / "400.venus.OU").write_text("Exit status: 0\n", encoding="utf-8")
-    (logs_dir / "500.venus_EHB_prod.log").write_text("Exit status: 0\n", encoding="utf-8")
+    (logs_dir / "500.venus_EHB_prod.log").write_text(
+        "Exit status: 0\n", encoding="utf-8"
+    )
 
     update_run_catalog.update_catalog(
         plots_dir,
@@ -65,7 +66,10 @@ def test_catalog_uses_supported_source_union_and_missing_markers(tmp_path):
     rows_by_id = {row["pbs_id"]: row for row in rows}
 
     assert list(rows_by_id) == ["100.venus", "200.venus", "300.venus"]
-    assert rows_by_id["100.venus"]["run_info_file"] == "results/plots/100.venus/run_info.json"
+    assert (
+        rows_by_id["100.venus"]["run_info_file"]
+        == "results/plots/100.venus/run_info.json"
+    )
     assert rows_by_id["100.venus"]["log_file"] == "logs/100.venus_EHB_single.log"
     assert rows_by_id["100.venus"]["exit_status"] == "7"
     assert rows_by_id["200.venus"]["run_info_file"] == "file not found"
@@ -173,7 +177,9 @@ def test_missing_input_root_does_not_replace_existing_catalog(tmp_path):
     output.write_text("existing catalog\n", encoding="utf-8")
     logs_dir.rmdir()
 
-    with pytest.raises(update_run_catalog.CatalogError, match="Logs directory not found"):
+    with pytest.raises(
+        update_run_catalog.CatalogError, match="Logs directory not found"
+    ):
         update_run_catalog.update_catalog(
             plots_dir,
             logs_dir,

@@ -1,15 +1,16 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, is_dataclass
-from datetime import datetime
 import json
 import os
 import re
-from pathlib import Path
 import subprocess
-from typing import Any, Mapping
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, is_dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
 
-from .specs import DomainRequest, DomainSpec, SurfaceBehaviour, DataSourceConfig
+from .specs import DataSourceConfig, DomainRequest, DomainSpec, SurfaceBehaviour
 
 
 @dataclass(frozen=True)
@@ -58,7 +59,9 @@ def resolve_run_id(
     if pbs_job_id:
         return _sanitize_run_id(pbs_job_id)
 
-    timestamp = (datetime.now() if now is None else now).strftime("%Y%m%dT%H%M%S")
+    timestamp = (datetime.now(timezone.utc) if now is None else now).strftime(
+        "%Y%m%dT%H%M%S"
+    )
     process_id = os.getpid() if pid is None else pid
     return f"manual_{timestamp}_pid{process_id}"
 
@@ -128,7 +131,7 @@ def write_run_info(
     now: datetime | None = None,
 ) -> str:
     active_env = os.environ if env is None else env
-    timestamp = datetime.now() if now is None else now
+    timestamp = datetime.now(timezone.utc) if now is None else now
 
     payload = {
         "run_id": paths.run_id,
@@ -145,7 +148,9 @@ def write_run_info(
     }
 
     metadata_path = Path(paths.metadata_path)
-    metadata_path.write_text(json.dumps(payload, indent=2, default=_json_default) + "\n")
+    metadata_path.write_text(
+        json.dumps(payload, indent=2, default=_json_default) + "\n"
+    )
     return str(metadata_path)
 
 
@@ -157,7 +162,9 @@ def resolve_production_year(*, time_start: str | None, time_end: str | None) -> 
     end = datetime.fromisoformat(time_end)
 
     if start.year != end.year:
-        raise ValueError("Production yearly runs require time_start and time_end to be in the same calendar year.")
+        raise ValueError(
+            "Production yearly runs require time_start and time_end to be in the same calendar year."
+        )
 
     return start.year
 
@@ -176,7 +183,9 @@ def require_output_path(output_path: str | None, *, overwrite: bool) -> str:
     return str(output)
 
 
-def write_budget_result(ds_budget: Any, output_path: str | None, *, overwrite: bool) -> str:
+def write_budget_result(
+    ds_budget: Any, output_path: str | None, *, overwrite: bool
+) -> str:
     resolved_output_path = require_output_path(output_path, overwrite=overwrite)
     _drop_none_attrs(ds_budget).to_netcdf(
         resolved_output_path,
@@ -203,7 +212,7 @@ def write_production_manifest(
         raise FileExistsError(f"Production manifest already exists: {manifest_path}")
 
     active_env = os.environ if env is None else env
-    timestamp = datetime.now() if now is None else now
+    timestamp = datetime.now(timezone.utc) if now is None else now
 
     payload = {
         "generated_at": timestamp.isoformat(),
@@ -221,7 +230,9 @@ def write_production_manifest(
         "cli_args": dict(cli_args),
     }
 
-    manifest_path.write_text(json.dumps(payload, indent=2, default=_json_default) + "\n")
+    manifest_path.write_text(
+        json.dumps(payload, indent=2, default=_json_default) + "\n"
+    )
     return str(manifest_path)
 
 
@@ -234,7 +245,7 @@ def require_production_manifest(paths: ProductionPaths) -> str:
 
 def _json_default(value: Any) -> Any:
     if is_dataclass(value):
-        return asdict(value)  #type: ignore
+        return asdict(value)  # type: ignore
     if isinstance(value, Path):
         return str(value)
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
@@ -242,7 +253,9 @@ def _json_default(value: Any) -> Any:
 
 def _drop_none_attrs(ds: Any) -> Any:
     cleaned = ds.copy(deep=False)
-    cleaned.attrs = {key: value for key, value in cleaned.attrs.items() if value is not None}
+    cleaned.attrs = {
+        key: value for key, value in cleaned.attrs.items() if value is not None
+    }
 
     for name in cleaned.variables:
         cleaned[name].attrs = {
@@ -260,7 +273,9 @@ def resolve_git_provenance(repo_dir: str | Path) -> GitProvenance:
     )
     branch = _run_git_command(["git", "branch", "--show-current"], cwd=repo_root)
     if not branch:
-        raise ValueError("Git provenance requires a named branch; detached HEAD is not supported.")
+        raise ValueError(
+            "Git provenance requires a named branch; detached HEAD is not supported."
+        )
 
     commit = _run_git_command(["git", "rev-parse", "HEAD"], cwd=repo_root)
     dirty_paths = _run_git_command(
@@ -290,6 +305,4 @@ def _is_runtime_source_change(path: str) -> bool:
     candidate = Path(path)
     if any(part == "__pycache__" for part in candidate.parts):
         return False
-    if candidate.suffix == ".pyc":
-        return False
-    return True
+    return candidate.suffix != ".pyc"

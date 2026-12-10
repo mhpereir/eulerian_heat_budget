@@ -1,4 +1,4 @@
-'''
+"""
 Docstring for eulerian_heat_budget.src.grid
 
 Geometry + domain resolution.
@@ -15,14 +15,14 @@ Key responsibilities:
   - constructs and attaches cell IDs for bookkeeping (e.g., lat_cell_id, lon_cell_id, p_cell_id)
 
 This module should remain deterministic and independently testable.
-'''
+"""
 
-import xarray as xr
 import numpy as np
-from typing import Tuple
+import xarray as xr
 
 from . import config
-from .specs import DomainRequest, DomainSpec, SurfaceBehaviour
+from .specs import DomainRequest, DomainSpec
+
 
 def _cell_edges_from_centers(coord: xr.DataArray, name: str) -> np.ndarray:
     """Build 1D cell edges from 1D center coordinates.
@@ -46,7 +46,9 @@ def _cell_edges_from_centers(coord: xr.DataArray, name: str) -> np.ndarray:
     return edges
 
 
-def _interval_bounds_from_full_cell_starts(coord: xr.DataArray, name: str) -> Tuple[np.ndarray, np.ndarray]:
+def _interval_bounds_from_full_cell_starts(
+    coord: xr.DataArray, name: str
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Return interval start/end arrays when coordinates represent full-cell starts.
 
@@ -65,11 +67,12 @@ def _interval_bounds_from_full_cell_starts(coord: xr.DataArray, name: str) -> Tu
     return values[:-1], values[1:]
 
 
-def _interval_bounds_from_centers(coord: xr.DataArray, name: str) -> Tuple[np.ndarray, np.ndarray]:
+def _interval_bounds_from_centers(
+    coord: xr.DataArray, name: str
+) -> tuple[np.ndarray, np.ndarray]:
     """Return interval start/end arrays when coordinates represent cell centers."""
     edges = _cell_edges_from_centers(coord, name)
     return edges[:-1], edges[1:]
-
 
 
 def determine_domain(
@@ -80,7 +83,7 @@ def determine_domain(
     lat_name: str = "lat",
     lon_name: str = "lon",
     eager_loading: bool = False,
-) -> Tuple[xr.Dataset, xr.Dataset, DomainSpec]:
+) -> tuple[xr.Dataset, xr.Dataset, DomainSpec]:
     """
     Determine ds_domain and ds_halo assuming input lat/lon are already cell centers.
 
@@ -124,17 +127,25 @@ def determine_domain(
     # Pressure bounds sanity checks
     if request.zg_bottom == "pressure_level":
         if request.zg_bottom_pressure is None:
-            raise ValueError("zg_bottom_pressure must be specified when zg_bottom='pressure_level'.")
+            raise ValueError(
+                "zg_bottom_pressure must be specified when zg_bottom='pressure_level'."
+            )
 
         p_min = float(level.min().values)
         p_max = float(level.max().values)
 
         if request.zg_top_pressure < p_min or request.zg_top_pressure > p_max:
-            raise ValueError("Requested zg_top_pressure is outside dataset level range.")
+            raise ValueError(
+                "Requested zg_top_pressure is outside dataset level range."
+            )
         if request.zg_bottom_pressure < p_min or request.zg_bottom_pressure > p_max:
-            raise ValueError("Requested zg_bottom_pressure is outside dataset level range.")
+            raise ValueError(
+                "Requested zg_bottom_pressure is outside dataset level range."
+            )
         if request.zg_top_pressure >= request.zg_bottom_pressure:
-            raise ValueError("Requested zg_top_pressure must be less than zg_bottom_pressure.")
+            raise ValueError(
+                "Requested zg_top_pressure must be less than zg_bottom_pressure."
+            )
 
     # Find cells whose centers lie inside the requested bbox
     lat_mask = (lat_vals >= lat0) & (lat_vals <= lat1)
@@ -185,7 +196,9 @@ def determine_domain(
             p_start = np.asarray(ds["p_start"].values, dtype=float)
             p_end = np.asarray(ds["p_end"].values, dtype=float)
             if p_start.shape != p_end.shape or p_start.shape != level.shape:
-                raise ValueError("Staged pressure bounds must be 1D over the level coordinate.")
+                raise ValueError(
+                    "Staged pressure bounds must be 1D over the level coordinate."
+                )
         else:
             p_edges = _cell_edges_from_centers(level, level_name)
             p_start = p_edges[:-1]
@@ -247,11 +260,12 @@ def determine_domain(
         lon_max=float(ds_domain.attrs["lon_max"]),
         zg_top_pressure=request.zg_top_pressure,
         zg_bottom=request.zg_bottom,
-        zg_bottom_pressure=request.zg_bottom_pressure if request.zg_bottom == "pressure_level" else None,
+        zg_bottom_pressure=request.zg_bottom_pressure
+        if request.zg_bottom == "pressure_level"
+        else None,
     )
 
     return ds_domain, ds_halo, spec
-
 
 
 '''
@@ -437,6 +451,7 @@ def determine_domain(
     return ds_domain, ds_halo, spec
 '''
 
+
 def crop_to_target_grid(ds: xr.Dataset, target: xr.Dataset) -> xr.Dataset:
     """
     Align a dataset to the coordinates shared with a target dataset
@@ -462,20 +477,24 @@ def get_boundary_line_elements(ds: xr.Dataset) -> xr.Dataset:
     """
     for k in ("lat_start", "lat_end", "lon_start", "lon_end"):
         if k not in ds.coords:
-            raise ValueError(f"Dataset must contain coordinate '{k}' from determine_domain().")
+            raise ValueError(
+                f"Dataset must contain coordinate '{k}' from determine_domain()."
+            )
 
     lat_min = ds.attrs.get("lat_min")
     lat_max = ds.attrs.get("lat_max")
     lon_min = ds.attrs.get("lon_min")
     lon_max = ds.attrs.get("lon_max")
     if lat_min is None or lat_max is None or lon_min is None or lon_max is None:
-        raise ValueError("Dataset must contain 'lat_min', 'lat_max', 'lon_min', 'lon_max' attributes.")
+        raise ValueError(
+            "Dataset must contain 'lat_min', 'lat_max', 'lon_min', 'lon_max' attributes."
+        )
 
-    dphi = np.abs(np.deg2rad(ds["lat_end"]) - np.deg2rad(ds["lat_start"]))   # (lat,)
-    dy = (config.R_earth * dphi).rename("dl_east") # type: ignore
+    dphi = np.abs(np.deg2rad(ds["lat_end"]) - np.deg2rad(ds["lat_start"]))  # (lat,)
+    dy = (config.R_earth * dphi).rename("dl_east")  # type: ignore
     dl_west = dy.rename("dl_west")
 
-    dlon = np.abs(np.deg2rad(ds["lon_end"]) - np.deg2rad(ds["lon_start"]))   # (lon,)
+    dlon = np.abs(np.deg2rad(ds["lon_end"]) - np.deg2rad(ds["lon_start"]))  # (lon,)
     phi_south = np.deg2rad(float(lat_min))
     phi_north = np.deg2rad(float(lat_max))
 
@@ -484,12 +503,14 @@ def get_boundary_line_elements(ds: xr.Dataset) -> xr.Dataset:
 
     dl_east = dy.rename("dl_east")
 
-    out = xr.Dataset({
-        "dl_east": dl_east,
-        "dl_west": dl_west,
-        "dl_south": dl_south,
-        "dl_north": dl_north,
-    })
+    out = xr.Dataset(
+        {
+            "dl_east": dl_east,
+            "dl_west": dl_west,
+            "dl_south": dl_south,
+            "dl_north": dl_north,
+        }
+    )
 
     for name, fixed_coord, fixed_value in [
         ("dl_east", "lon", float(lon_max)),
@@ -497,13 +518,17 @@ def get_boundary_line_elements(ds: xr.Dataset) -> xr.Dataset:
         ("dl_south", "lat", float(lat_min)),
         ("dl_north", "lat", float(lat_max)),
     ]:
-        out[name].attrs.update({
-            "units": "m",
-            "fixed_coord": fixed_coord,
-            "fixed_value": fixed_value,
-            "horizontal_coord_type": ds.attrs.get("horizontal_coord_type"),
-            "horizontal_input_interpretation": ds.attrs.get("horizontal_input_interpretation"),
-        })
+        out[name].attrs.update(
+            {
+                "units": "m",
+                "fixed_coord": fixed_coord,
+                "fixed_value": fixed_value,
+                "horizontal_coord_type": ds.attrs.get("horizontal_coord_type"),
+                "horizontal_input_interpretation": ds.attrs.get(
+                    "horizontal_input_interpretation"
+                ),
+            }
+        )
 
     return out
 
@@ -522,13 +547,15 @@ def get_horizontal_cell_areas(ds: xr.Dataset) -> xr.DataArray:
 
     Returns
     -------
-    xr.DataArray with variable 
+    xr.DataArray with variable
         - top(lat, lon); units of m^2.
     """
     # ---- Required coordinates ----
     for k in ("lat_start", "lat_end", "lon_start", "lon_end"):
         if k not in ds.coords:
-            raise ValueError(f"Dataset must contain coordinate '{k}' from determine_domain().")
+            raise ValueError(
+                f"Dataset must contain coordinate '{k}' from determine_domain()."
+            )
 
     lat_name = "lat"
     lon_name = "lon"
@@ -537,22 +564,24 @@ def get_horizontal_cell_areas(ds: xr.Dataset) -> xr.DataArray:
 
     # ---- Geometry ----
     lat_start_rad = np.deg2rad(ds["lat_start"])
-    lat_end_rad   = np.deg2rad(ds["lat_end"])
+    lat_end_rad = np.deg2rad(ds["lat_end"])
     lon_start_rad = np.deg2rad(ds["lon_start"])
-    lon_end_rad   = np.deg2rad(ds["lon_end"])
+    lon_end_rad = np.deg2rad(ds["lon_end"])
 
     d_sin_lat = np.abs(np.sin(lat_end_rad) - np.sin(lat_start_rad))  # (lat,)
-    d_lon     = np.abs(lon_end_rad - lon_start_rad)                  # (lon,)
+    d_lon = np.abs(lon_end_rad - lon_start_rad)  # (lon,)
 
-    cell_area = (config.R_earth ** 2) * d_sin_lat * d_lon             # broadcast -> (lat, lon)
-    cell_area = cell_area.rename("A_horizontal") # type: ignore
+    cell_area = (config.R_earth**2) * d_sin_lat * d_lon  # broadcast -> (lat, lon)
+    cell_area = cell_area.rename("A_horizontal")  # type: ignore
 
     cell_area.attrs.update(
         {
             "units": "m2",
             "long_name": "Horizontal wall geometric area",
             "horizontal_coord_type": ds.attrs.get("horizontal_coord_type"),
-            "horizontal_input_interpretation": ds.attrs.get("horizontal_input_interpretation"),
+            "horizontal_input_interpretation": ds.attrs.get(
+                "horizontal_input_interpretation"
+            ),
             "longitude_closure": "open_domain",
         }
     )
@@ -561,15 +590,20 @@ def get_horizontal_cell_areas(ds: xr.Dataset) -> xr.DataArray:
     cell_area = cell_area.assign_coords(
         {
             "lat_start": ds["lat_start"],
-            "lat_end":   ds["lat_end"],
+            "lat_end": ds["lat_end"],
             "lon_start": ds["lon_start"],
-            "lon_end":   ds["lon_end"],
-            **({"lat_cell_id": ds["lat_cell_id"]} if "lat_cell_id" in ds.coords else {}),
-            **({"lon_cell_id": ds["lon_cell_id"]} if "lon_cell_id" in ds.coords else {}),
+            "lon_end": ds["lon_end"],
+            **(
+                {"lat_cell_id": ds["lat_cell_id"]} if "lat_cell_id" in ds.coords else {}
+            ),
+            **(
+                {"lon_cell_id": ds["lon_cell_id"]} if "lon_cell_id" in ds.coords else {}
+            ),
         }
     )
 
     return cell_area
+
 
 def get_vertical_cell_areas(ds: xr.Dataset) -> xr.Dataset:
     """
@@ -596,7 +630,9 @@ def get_vertical_cell_areas(ds: xr.Dataset) -> xr.Dataset:
     # Required coordinates
     for k in ("p_start", "p_end", "lat_start", "lat_end", "lon_start", "lon_end"):
         if k not in ds.coords:
-            raise ValueError(f"Dataset must contain coordinate '{k}' from determine_domain().")
+            raise ValueError(
+                f"Dataset must contain coordinate '{k}' from determine_domain()."
+            )
 
     # Domain bounds (already cropped)
     lat_min = ds.attrs.get("lat_min")
@@ -604,7 +640,9 @@ def get_vertical_cell_areas(ds: xr.Dataset) -> xr.Dataset:
     lon_min = ds.attrs.get("lon_min")
     lon_max = ds.attrs.get("lon_max")
     if lat_min is None or lat_max is None or lon_min is None or lon_max is None:
-        raise ValueError("Dataset must contain 'lat_min', 'lat_max', 'lon_min', 'lon_max' attributes.")
+        raise ValueError(
+            "Dataset must contain 'lat_min', 'lat_max', 'lon_min', 'lon_max' attributes."
+        )
 
     # Vertical thickness (Pa): (level,)
     dp = np.abs(ds["p_end"] - ds["p_start"])
@@ -624,69 +662,91 @@ def get_vertical_cell_areas(ds: xr.Dataset) -> xr.Dataset:
 
     dl = get_boundary_line_elements(ds)
 
-    east  = (dp * dl["dl_east"]).rename("east") # type: ignore
-    west  = (dp * dl["dl_west"]).rename("west") # type: ignore
-    south = (dp * dl["dl_south"]).rename("south") # type: ignore
-    north = (dp * dl["dl_north"]).rename("north") # type: ignore
+    east = (dp * dl["dl_east"]).rename("east")  # type: ignore
+    west = (dp * dl["dl_west"]).rename("west")  # type: ignore
+    south = (dp * dl["dl_south"]).rename("south")  # type: ignore
+    north = (dp * dl["dl_north"]).rename("north")  # type: ignore
 
-    east.attrs.update({
-        "fixed_coord": "lon",
-        "fixed_value": float(ds.attrs["lon_max"]),
-        "orientation": "meridional",
-        "normal_convention": "geometric_only"   
-    })
+    east.attrs.update(
+        {
+            "fixed_coord": "lon",
+            "fixed_value": float(ds.attrs["lon_max"]),
+            "orientation": "meridional",
+            "normal_convention": "geometric_only",
+        }
+    )
 
-    west.attrs.update({
-        "fixed_coord": "lon",
-        "fixed_value": float(ds.attrs["lon_min"]),
-        "orientation": "meridional",
-        "normal_convention": "geometric_only"
-    })
+    west.attrs.update(
+        {
+            "fixed_coord": "lon",
+            "fixed_value": float(ds.attrs["lon_min"]),
+            "orientation": "meridional",
+            "normal_convention": "geometric_only",
+        }
+    )
 
-    south.attrs.update({
-        "fixed_coord": "lat",
-        "fixed_value": float(ds.attrs["lat_min"]),
-        "orientation": "zonal",
-        "normal_convention": "geometric_only"
-    })
+    south.attrs.update(
+        {
+            "fixed_coord": "lat",
+            "fixed_value": float(ds.attrs["lat_min"]),
+            "orientation": "zonal",
+            "normal_convention": "geometric_only",
+        }
+    )
 
-    north.attrs.update({
-        "fixed_coord": "lat",
-        "fixed_value": float(ds.attrs["lat_max"]),
-        "orientation": "zonal",
-        "normal_convention": "geometric_only"
-    })
+    north.attrs.update(
+        {
+            "fixed_coord": "lat",
+            "fixed_value": float(ds.attrs["lat_max"]),
+            "orientation": "zonal",
+            "normal_convention": "geometric_only",
+        }
+    )
 
     units = "m*Pa"
     for da, ln in [
-        (east,  "East vertical wall geometric area (lon = lon_max)"),
-        (west,  "West vertical wall geometric area (lon = lon_min)"),
+        (east, "East vertical wall geometric area (lon = lon_max)"),
+        (west, "West vertical wall geometric area (lon = lon_min)"),
         (south, "South vertical wall geometric area (lat = lat_min)"),
         (north, "North vertical wall geometric area (lat = lat_max)"),
     ]:
-        da.attrs.update({"units": units, "long_name": ln, 
-                         "horizontal_convention": ds.attrs.get("horizontal_coord_type"),
-                         "horizontal_input_interpretation": ds.attrs.get("horizontal_input_interpretation"),
-                         "vertical_convention": ds.attrs.get("vertical_coord_type"),
-                         "vertical_input_interpretation": ds.attrs.get("vertical_input_interpretation"),
-    })
+        da.attrs.update(
+            {
+                "units": units,
+                "long_name": ln,
+                "horizontal_convention": ds.attrs.get("horizontal_coord_type"),
+                "horizontal_input_interpretation": ds.attrs.get(
+                    "horizontal_input_interpretation"
+                ),
+                "vertical_convention": ds.attrs.get("vertical_coord_type"),
+                "vertical_input_interpretation": ds.attrs.get(
+                    "vertical_input_interpretation"
+                ),
+            }
+        )
 
-    out = xr.Dataset({"A_east": east, "A_west": west, "A_south": south, "A_north": north})
+    out = xr.Dataset(
+        {"A_east": east, "A_west": west, "A_south": south, "A_north": north}
+    )
 
     # Carry through coordinate metadata so consumers can locate bounds easily
     # (They’re already in ds.coords; xarray will propagate coords for used dims.)
     out = out.assign_coords(
         {
-            "p_start":   ds["p_start"],
-            "p_end":     ds["p_end"],
-            "p_mid":     ds.get("p_mid", ds["level"]),
+            "p_start": ds["p_start"],
+            "p_end": ds["p_end"],
+            "p_mid": ds.get("p_mid", ds["level"]),
             "lat_start": ds["lat_start"],
-            "lat_end":   ds["lat_end"],
+            "lat_end": ds["lat_end"],
             "lon_start": ds["lon_start"],
-            "lon_end":   ds["lon_end"],
+            "lon_end": ds["lon_end"],
             # Optional traceability ids if present
-            **({ "lat_cell_id": ds["lat_cell_id"] } if "lat_cell_id" in ds.coords else {}),
-            **({ "lon_cell_id": ds["lon_cell_id"] } if "lon_cell_id" in ds.coords else {}),
+            **(
+                {"lat_cell_id": ds["lat_cell_id"]} if "lat_cell_id" in ds.coords else {}
+            ),
+            **(
+                {"lon_cell_id": ds["lon_cell_id"]} if "lon_cell_id" in ds.coords else {}
+            ),
         }
     )
 
@@ -698,7 +758,9 @@ def get_vertical_cell_areas(ds: xr.Dataset) -> xr.Dataset:
             "lon_max": float(lon_max),
             "area_units": units,
             "horizontal_coord_type": ds.attrs.get("horizontal_coord_type"),
-            "horizontal_input_interpretation": ds.attrs.get("horizontal_input_interpretation"),
+            "horizontal_input_interpretation": ds.attrs.get(
+                "horizontal_input_interpretation"
+            ),
             "longitude_closure": "open_domain",
         }
     )
@@ -715,19 +777,21 @@ def get_cell_volumes(ds: xr.Dataset) -> xr.DataArray:
     """
     # ---- Vertical thickness (Pa): (level,) ----
     dp = np.abs(ds["p_end"] - ds["p_start"])
-    
+
     # ---- Horizontal cell area on sphere: (lat, lon) ----
     lat_start_rad = np.deg2rad(ds["lat_start"])
-    lat_end_rad   = np.deg2rad(ds["lat_end"])
+    lat_end_rad = np.deg2rad(ds["lat_end"])
     lon_start_rad = np.deg2rad(ds["lon_start"])
-    lon_end_rad   = np.deg2rad(ds["lon_end"])
+    lon_end_rad = np.deg2rad(ds["lon_end"])
 
-    d_sin_lat = np.abs(np.sin(lat_end_rad) - np.sin(lat_start_rad))   # (lat,)
-    d_lon     = np.abs(lon_end_rad - lon_start_rad)                   # (lon,)
+    d_sin_lat = np.abs(np.sin(lat_end_rad) - np.sin(lat_start_rad))  # (lat,)
+    d_lon = np.abs(lon_end_rad - lon_start_rad)  # (lon,)
 
-    cell_area = (config.R_earth ** 2) * d_sin_lat * d_lon              # broadcast -> (lat, lon)
-    cell_area = cell_area.rename("cell_area") #type: ignore
-    cell_area.attrs.update({"units": "m2", "long_name": "Horizontal grid-cell area on a spherical Earth"})
+    cell_area = (config.R_earth**2) * d_sin_lat * d_lon  # broadcast -> (lat, lon)
+    cell_area = cell_area.rename("cell_area")  # type: ignore
+    cell_area.attrs.update(
+        {"units": "m2", "long_name": "Horizontal grid-cell area on a spherical Earth"}
+    )
 
     # ---- Volume in pressure coords: A * dp -> (level, lat, lon) ----
     cell_volume = (cell_area * dp).rename("V_cell")
@@ -735,8 +799,12 @@ def get_cell_volumes(ds: xr.Dataset) -> xr.DataArray:
         {
             "units": "m2*Pa",
             "long_name": "Grid-cell geometric volume in pressure coordinates (A*dp)",
-            "horizontal_coord_type": ds.attrs.get("horizontal_coord_type", "cell_center_with_bounds"),
-            "vertical_coord_type": ds.attrs.get("vertical_coord_type", "level_center_with_bounds"),
+            "horizontal_coord_type": ds.attrs.get(
+                "horizontal_coord_type", "cell_center_with_bounds"
+            ),
+            "vertical_coord_type": ds.attrs.get(
+                "vertical_coord_type", "level_center_with_bounds"
+            ),
             "longitude_closure": "open_domain",
         }
     )
@@ -745,15 +813,19 @@ def get_cell_volumes(ds: xr.Dataset) -> xr.DataArray:
     # xarray will keep coords for the dims involved, but we can ensure key metadata is present.
     cell_volume = cell_volume.assign_coords(
         {
-            "dp":        dp,
-            "p_start":   ds["p_start"],
-            "p_end":     ds["p_end"],
+            "dp": dp,
+            "p_start": ds["p_start"],
+            "p_end": ds["p_end"],
             "lat_start": ds["lat_start"],
-            "lat_end":   ds["lat_end"],
+            "lat_end": ds["lat_end"],
             "lon_start": ds["lon_start"],
-            "lon_end":   ds["lon_end"],
-            **({"lat_cell_id": ds["lat_cell_id"]} if "lat_cell_id" in ds.coords else {}),
-            **({"lon_cell_id": ds["lon_cell_id"]} if "lon_cell_id" in ds.coords else {}),
+            "lon_end": ds["lon_end"],
+            **(
+                {"lat_cell_id": ds["lat_cell_id"]} if "lat_cell_id" in ds.coords else {}
+            ),
+            **(
+                {"lon_cell_id": ds["lon_cell_id"]} if "lon_cell_id" in ds.coords else {}
+            ),
         }
     )
 
