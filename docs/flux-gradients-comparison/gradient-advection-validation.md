@@ -192,3 +192,34 @@ workspace after deployment; preserve the previous staging/flux results.
 
 The branch and checkout remain needed for scientific validation and the second
 project stage. Neither is a retirement candidate.
+
+## Inactive surface adjustment correction
+
+The 2021 atmospheric control exposed a numerical side effect in the legacy
+surface-enabled path: `xr.where` promoted single-precision inputs and reordered
+their dimensions even when every surface-adjacency mask entry was false. This
+changed later face averages and reductions without introducing surface physics.
+
+`terms._adjust_surface_field()` now returns the original field when the existing,
+unrounded adjacency percentage is zero. This preserves values, dtype, dimension
+order, coordinates, attributes and lazy chunks. Active cut-cell and overflow
+branches retain their existing calculations and masks.
+
+The additional regressions in `tests/test_advection_comparison_contract.py`
+exercise temperature and both horizontal winds in float32 and float64, with
+both eager and Dask-backed inputs. A complete 500-300 hPa atmospheric comparison
+requires exact equality of surface-on/off net and per-face heat and mass fluxes,
+identical residuals and exactly zero `flux_surface_effect`. Nonuniform winds
+ensure face averaging exercises rounding. The tests require bottom overflow to
+be disabled, matching the accepted atmospheric control configuration.
+
+All 16 added cases and the six unchanged frozen-reference cases pass. The new
+field-preservation regression was first observed failing on the original
+float32-to-float64 promotion. No frozen fixture was rewritten.
+
+The full suite passed **416 tests in 188.26 seconds** in `dev_env` on 2026-12-11,
+with warnings treated as errors. Ruff, its format check, all three CLI help
+checks, syntax checks for all 19 tracked shell/PBS scripts and `git diff --check`
+also passed. Existing ERA5 artifacts remain tied to their original calculation
+commit; this local correction does not substitute a new calculation into those
+results.

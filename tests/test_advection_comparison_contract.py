@@ -1,6 +1,7 @@
 """I/O, provenance, immutable configuration, artifact and reference contracts."""
 
 import json
+from dataclasses import replace
 
 import numpy as np
 import numpy.testing as npt
@@ -10,7 +11,7 @@ from test_gradient_advection import atmosphere, calculation
 
 from scripts import flux_gradients_project, run_budget
 from scripts import validate_budget_artifacts as validator
-from src import cli, grid, io, plot_diagnostics, run_outputs, specs
+from src import cli, grid, io, plot_diagnostics, run_outputs, specs, terms
 
 
 def test_cli_resolves_input_union_and_preserves_default_alias():
@@ -384,3 +385,67 @@ def test_comparison_artifact_profile_end_to_end(tmp_path, monkeypatch, surface):
         expected_cache=cache_path,
     )
     assert report["passed"]
+
+
+def _atmospheric_flux_case(dtype, chunked):
+    from gradient_reference_cases import make_case
+
+    ds, request = make_case("fixed")
+    request = replace(request, zg_bottom_pressure=50000.0)
+    ds = ds.astype(dtype)
+    # Nonuniform, non-binary winds expose rounding in the two-point face averages.
+    rng = np.random.default_rng(2021)
+    for name in ("u", "v"):
+        ds[name].data = rng.normal(2.0, 1.0, ds[name].shape).astype(dtype)
+        ds[name].attrs["units"] = "m s-1"
+    if chunked:
+        ds = ds.chunk({"time": 2, "level": 2, "lat": 3, "lon": 3})
+    return ds, request
+
+
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+@pytest.mark.parametrize("chunked", [False, True], ids=["eager", "dask"])
+@pytest.mark.parametrize(
+    "name,surface_name", [("T", "T2m"), ("u", "u10"), ("v", "v10")]
+)
+def test_inactive_surface_adjustment_preserves_native_field(
+    dtype, chunked, name, surface_name
+):
+    """No ground intersection: preserve precision, axis order, metadata and chunks."""
+    ds, request = _atmospheric_flux_case(dtype, chunked)
+    views = grid.build_budget_views(ds, request)
+    raw = views.halo[name]
+    assert bool((views.halo.sp > views.halo.p_start.max()).all())
+    adjusted = terms._adjust_surface_field(
+        raw,
+        views.halo[surface_name],
+        views.halo.sp,
+        views.domain,
+        specs.SurfaceBehaviour(False, True, "combined"),
+    )
+    assert adjusted.dtype == raw.dtype
+    assert adjusted.dims == raw.dims
+    assert adjusted.chunks == raw.chunks
+    xr.testing.assert_identical(adjusted, raw)
+
+
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+@pytest.mark.parametrize("chunked", [False, True], ids=["eager", "dask"])
+def test_atmospheric_flux_surface_switch_is_exact_noop(dtype, chunked):
+    """Physics control: a 500-300 hPa atmospheric slab cannot feel surface proxies."""
+    ds, request = _atmospheric_flux_case(dtype, chunked)
+    result = calculation(ds, request, overflow=False)
+    npt.assert_array_equal(
+        result.advection_flux_surface, result.advection_flux_no_surface
+    )
+    npt.assert_array_equal(result.net_mass_advection_surface, result.net_mass_advection)
+    npt.assert_array_equal(result.diabatic_flux_surface, result.diabatic_term)
+    npt.assert_array_equal(result.flux_surface_effect, 0.0)
+    for face in ("west", "east", "south", "north", "top", "bottom"):
+        for original, adjusted in (
+            ("flux_contribution", "flux_surface_contribution"),
+            ("mass_flux_contribution", "mass_surface_contribution"),
+        ):
+            npt.assert_array_equal(
+                result[f"{adjusted}_{face}"], result[f"{original}_{face}"]
+            )

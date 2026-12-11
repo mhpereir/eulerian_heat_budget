@@ -223,6 +223,12 @@ def _adjust_surface_field(
         f"Percent of active columns (surface pressure above top boundary) that have surface adjacency: {pct_active:.2f}%"
     )
 
+    if pct_columns == 0.0:
+        # Even an all-false xr.where can promote dtype and reorder dimensions,
+        # changing subsequent face averages and reductions. Preserve an exact
+        # no-op when the existing mask selects no surface or overflow cells.
+        return da_var
+
     var_surface = da_var_surface  # velocity at surface pressure level
     var_level = da_var  # velocity at all levels
 

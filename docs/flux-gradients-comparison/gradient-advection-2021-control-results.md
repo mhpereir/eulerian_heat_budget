@@ -83,9 +83,15 @@ The moving-surface term, volume tendency, horizontal terrain-affected volume
 and contribution, occupied underground-center volume, missing gradient volume
 and raw underground vertical-donor volume are all zero. Vertical boundary
 reconstruction covers 25% of the occupied volume: this is the two partial cells
-at the fixed 300 and 500 hPa faces, not terrain exposure. The almost-zero legacy
-surface effect is expected for this atmosphere-only domain; it does not test
-the intended near-surface sensitivity.
+at the fixed 300 and 500 hPa faces, not terrain exposure. This atmosphere-only
+domain requires the surface option to have exactly no effect and cannot test
+near-surface sensitivity. The recorded 4.27421e-9 K/h surface-on/off discrepancy
+was traced to dtype promotion and dimension reordering in the inactive legacy
+adjustment, which changed floating-point averaging and reduction. The
+[inactive-adjustment correction](gradient-advection-validation.md#inactive-surface-adjustment-correction)
+returns the original field and adds exact-equality regressions. The statistics
+and artifacts above retain the original calculation at `097c7eb`; they have not
+been regenerated with the correction.
 
 ## Visual inspection
 
