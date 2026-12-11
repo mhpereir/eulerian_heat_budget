@@ -4,14 +4,19 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
+import re
+import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 import xarray as xr
 from PIL import Image
+
+SOURCE_ROOT = Path(__file__).resolve().parents[1]
 
 
 class ArtifactValidationError(RuntimeError):
@@ -547,13 +552,64 @@ def _load_run_info(run_dir: Path) -> dict:
         return json.load(stream)
 
 
+def _resolve_runtime_control(info: dict, name: str, default_name: str) -> dict:
+    """Resolve an omitted CLI switch from its immutable source, never today's default."""
+    cli_args = info.get("cli_args", {})
+    _require(name in cli_args, f"Missing runtime control: {name}.")
+    value = cli_args[name]
+    if type(value) is bool:
+        return {"value": value, "source": "cli_args"}
+    _require(value is None, f"Invalid runtime control: {name}.")
+    commit = info.get("git", {}).get("commit", "")
+    _require(
+        isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit) is not None,
+        "Resolving a default requires the full recorded Git commit.",
+    )
+    source = f"{commit}:src/config.py"
+    try:
+        content = subprocess.check_output(
+            ["git", "-C", str(SOURCE_ROOT), "show", source], stderr=subprocess.PIPE
+        )
+    except subprocess.CalledProcessError as exc:
+        raise ArtifactValidationError(
+            f"Cannot resolve {name}: pinned configuration {source} is unavailable."
+        ) from exc
+    try:
+        tree = ast.parse(content)
+        assignments = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.AnnAssign):
+                targets = [node.target]
+            elif isinstance(node, ast.Assign):
+                targets = node.targets
+            else:
+                continue
+            if any(isinstance(t, ast.Name) and t.id == default_name for t in targets):
+                assignments.append(node)
+        _require(
+            len(assignments) == 1 and assignments[0] in tree.body,
+            f"Pinned {default_name} must have one unconditional literal definition.",
+        )
+        value = ast.literal_eval(assignments[0].value)
+    except (SyntaxError, ValueError, TypeError) as exc:
+        raise ArtifactValidationError(
+            f"Pinned {default_name} is not a literal Boolean."
+        ) from exc
+    _require(type(value) is bool, f"Pinned {default_name} is not a literal Boolean.")
+    return {
+        "value": value,
+        "source": source,
+        "configuration_sha256": hashlib.sha256(content).hexdigest(),
+    }
+
+
 def _validate_provenance(
     info: dict,
     profile: ValidationProfile,
     *,
     expected_commit: str,
     expected_cache: Path,
-) -> None:
+) -> dict:
     request = info.get("request", {})
     source = info.get("source_spec", {})
     surface = info.get("surface_behaviour", {})
@@ -603,12 +659,19 @@ def _validate_provenance(
         cli_args.get("include_benchmark_variables") is profile.benchmark_variables,
         "Unexpected benchmark-variable setting.",
     )
+    runtime_controls = {
+        name: _resolve_runtime_control(info, name, default_name)
+        for name, default_name in (
+            ("diagnostic_plots", "DEFAULT_DIAGNOSTIC_PLOTS"),
+            ("constant_temperature_test", "DEFAULT_CONSTANT_TEMPERATURE_TEST"),
+        )
+    }
     _require(
-        cli_args.get("diagnostic_plots") is True,
+        runtime_controls["diagnostic_plots"]["value"] is True,
         "Diagnostic plots were disabled.",
     )
     _require(
-        cli_args.get("constant_temperature_test") is False,
+        runtime_controls["constant_temperature_test"]["value"] is False,
         "Constant-temperature test was enabled.",
     )
     _require(cli_args.get("write_netcdf") is True, "NetCDF output was disabled.")
@@ -627,6 +690,7 @@ def _validate_provenance(
             == {"winds": "full", "surface_fields": True, "pressure_view": "support"},
             "Incorrect comparison input union.",
         )
+    return runtime_controls
 
 
 def _validate_identity(
@@ -1030,7 +1094,7 @@ def validate_run(
         f"Missing NetCDF: {netcdf_path}",
     )
     info = _load_run_info(run_dir)
-    _validate_provenance(
+    runtime_controls = _validate_provenance(
         info,
         profile,
         expected_commit=expected_commit,
@@ -1054,6 +1118,7 @@ def validate_run(
         "commit": expected_commit,
         "run_dir": str(run_dir),
         "cache": str(expected_cache),
+        "runtime_controls": runtime_controls,
         "netcdf_sha256": _sha256(netcdf_path),
         "scientific": scientific,
         "png_count": len(pngs),

@@ -1,5 +1,6 @@
 import importlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -271,4 +272,152 @@ def test_lineage_option_preserves_other_reference_guards(tmp_path, change):
             reference,
             replace(validator.PROFILES["fixed-500-300-2021"], required_pngs=()),
             allow_source_provenance_difference=True,
+        )
+
+
+def _pinned_config(tmp_path, content):
+    repo = tmp_path / "source"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src/config.py").write_text(content)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(repo), "add", "src/config.py"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "commit",
+            "-qm",
+            "Runtime defaults",
+        ],
+        check=True,
+    )
+    commit = subprocess.check_output(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+    ).strip()
+    return repo, commit
+
+
+@pytest.mark.parametrize(
+    ("cli_value", "default", "accepted"),
+    [
+        (None, False, True),
+        (None, True, False),
+        (False, True, True),
+        (True, False, False),
+    ],
+)
+def test_runtime_control_uses_pinned_default_and_preserves_explicit_override(
+    tmp_path, monkeypatch, cli_value, default, accepted
+):
+    repo, commit = _pinned_config(
+        tmp_path, f"DEFAULT_CONSTANT_TEMPERATURE_TEST: bool = {default}\n"
+    )
+    # The validator must not use this changed working-tree configuration.
+    (repo / "src/config.py").write_text(
+        f"DEFAULT_CONSTANT_TEMPERATURE_TEST: bool = {not default}\n"
+    )
+    monkeypatch.setattr(validator, "SOURCE_ROOT", repo)
+    run_dir, cache, _ = _write_run(tmp_path, "fixed-500-300-2021", commit=commit)
+    path = run_dir / "run_info.json"
+    info = json.loads(path.read_text())
+    info["cli_args"]["constant_temperature_test"] = cli_value
+    path.write_text(json.dumps(info))
+    kwargs = {
+        "profile_name": "fixed-500-300-2021",
+        "expected_commit": commit,
+        "expected_cache": cache,
+    }
+    if not accepted:
+        with pytest.raises(validator.ArtifactValidationError, match="test was enabled"):
+            validator.validate_run(run_dir, **kwargs)
+        return
+    report = validator.validate_run(run_dir, **kwargs)
+    resolved = report["runtime_controls"]["constant_temperature_test"]
+    assert resolved["value"] is False
+    assert resolved["source"] == (
+        f"{commit}:src/config.py" if cli_value is None else "cli_args"
+    )
+    if cli_value is None:
+        assert len(resolved["configuration_sha256"]) == 64
+    assert json.loads(path.read_text()) == info
+
+
+@pytest.mark.parametrize(
+    "definition",
+    [
+        "UNRELATED = False\n",
+        "DEFAULT_CONSTANT_TEMPERATURE_TEST = None\n",
+        "DEFAULT_CONSTANT_TEMPERATURE_TEST = bool(0)\n",
+        "DEFAULT_CONSTANT_TEMPERATURE_TEST = False\nDEFAULT_CONSTANT_TEMPERATURE_TEST = True\n",
+        "if True:\n    DEFAULT_CONSTANT_TEMPERATURE_TEST = False\n",
+    ],
+)
+def test_runtime_control_rejects_unverifiable_pinned_defaults(
+    tmp_path, monkeypatch, definition
+):
+    repo, commit = _pinned_config(tmp_path, definition)
+    monkeypatch.setattr(validator, "SOURCE_ROOT", repo)
+    info = _run_info("fixed-500-300-2021", commit, tmp_path / "cache")
+    info["cli_args"]["constant_temperature_test"] = None
+    with pytest.raises(validator.ArtifactValidationError, match="Pinned"):
+        validator._validate_provenance(
+            info,
+            validator.PROFILES["fixed-500-300-2021"],
+            expected_commit=commit,
+            expected_cache=tmp_path / "cache",
+        )
+
+
+@pytest.mark.parametrize("value", [0, 1, "False", "True"])
+def test_runtime_control_rejects_non_boolean_cli_values(tmp_path, value):
+    info = _run_info("fixed-500-300-2021", "a" * 40, tmp_path / "cache")
+    info["cli_args"]["constant_temperature_test"] = value
+    with pytest.raises(
+        validator.ArtifactValidationError, match="Invalid runtime control"
+    ):
+        validator._validate_provenance(
+            info,
+            validator.PROFILES["fixed-500-300-2021"],
+            expected_commit="a" * 40,
+            expected_cache=tmp_path / "cache",
+        )
+
+
+def test_runtime_control_rejects_missing_cli_field(tmp_path):
+    info = _run_info("fixed-500-300-2021", "a" * 40, tmp_path / "cache")
+    del info["cli_args"]["constant_temperature_test"]
+    with pytest.raises(
+        validator.ArtifactValidationError, match="Missing runtime control"
+    ):
+        validator._validate_provenance(
+            info,
+            validator.PROFILES["fixed-500-300-2021"],
+            expected_commit="a" * 40,
+            expected_cache=tmp_path / "cache",
+        )
+
+
+@pytest.mark.parametrize("commit", ["HEAD", "f" * 40])
+def test_runtime_control_rejects_unavailable_source(tmp_path, monkeypatch, commit):
+    repo, _ = _pinned_config(tmp_path, "DEFAULT_CONSTANT_TEMPERATURE_TEST = False\n")
+    monkeypatch.setattr(validator, "SOURCE_ROOT", repo)
+    info = _run_info("fixed-500-300-2021", commit, tmp_path / "cache")
+    info["cli_args"]["constant_temperature_test"] = None
+    with pytest.raises(
+        validator.ArtifactValidationError, match="recorded Git commit|unavailable"
+    ):
+        validator._validate_provenance(
+            info,
+            validator.PROFILES["fixed-500-300-2021"],
+            expected_commit=commit,
+            expected_cache=tmp_path / "cache",
         )
