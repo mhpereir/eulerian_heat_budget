@@ -280,6 +280,12 @@ def test_research_submission_identity_and_dependencies(tmp_path, monkeypatch, en
         "run_id": "surface-on",
         "consolidation_job_id": "101.venus",
         "calculation": {"use_surface_variables": True},
+        "budget_request": {
+            "zg_top_pa": 70000.0,
+            "zg_bottom": "surface_pressure",
+            "zg_bottom_pa": None,
+            "allow_bottom_overflow": True,
+        },
     }
     project._submit(
         "submit-budget", file, digest, configuration, campaign, calculation, provenance
@@ -291,6 +297,9 @@ def test_research_submission_identity_and_dependencies(tmp_path, monkeypatch, en
         ]["calculation"]["use_surface_variables"]
         is True
     )
+    record = json.loads((calculation.output / "research_execution.json").read_text())
+    assert record["resolved_budget_request"]["zg_top_pa"] == 70000.0
+    assert record["settings"]["campaign"] == campaign.to_mapping()
     with pytest.raises(ValueError, match="already exists"):
         project._submit(
             "submit-budget",
@@ -396,10 +405,18 @@ def test_worker_scratch_isolated_and_not_reused(tmp_path, monkeypatch):
         project.prepare_worker_scratch(resolved, "retrieve", "../escape")
 
 
+@pytest.mark.parametrize("override", [False, True])
 def test_budget_worker_writes_netcdf_and_records_distinct_input_producer(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, override
 ):
     resolved, campaign, configuration, _file, _digest = settings(tmp_path)
+    if override:
+        configuration["budget_request"] = {
+            "zg_top_pa": 70000.0,
+            "zg_bottom": "surface_pressure",
+            "zg_bottom_pa": None,
+            "allow_bottom_overflow": True,
+        }
     configuration["input_producer_commit"] = "b" * 40
     configuration["consolidation_job_id"] = "101.venus"
     provenance = {"commit": "a" * 40}
@@ -410,6 +427,9 @@ def test_budget_worker_writes_netcdf_and_records_distinct_input_producer(
                 "git": provenance,
                 "settings": configuration,
                 "paths": resolved.to_mapping(),
+                "resolved_budget_request": project.resolve_budget_request(
+                    configuration, campaign
+                ),
             }
         )
     )
@@ -430,3 +450,102 @@ def test_budget_worker_writes_netcdf_and_records_distinct_input_producer(
     assert "--write-netcdf" in commands[0]
     assert "--no-use-surface-variables" in commands[0]
     assert verified[0]["git_commit"] == "b" * 40
+
+    assert verified[0]["campaign"] is campaign
+    assert commands[0][commands[0].index("--zg-top-pa") + 1] == (
+        "70000.0" if override else "80000.0"
+    )
+    assert commands[0][commands[0].index("--zg-bottom") + 1] == (
+        "surface_pressure" if override else "pressure_level"
+    )
+    assert (
+        "--allow-bottom-overflow" in commands[0]
+        if override
+        else "--no-allow-bottom-overflow" in commands[0]
+    )
+    if override:
+        assert "--zg-bottom-pa" not in commands[0]
+        record_path = resolved.output / "research_execution.json"
+        record = json.loads(record_path.read_text())
+        record["resolved_budget_request"]["zg_top_pa"] = 50000.0
+        record_path.write_text(json.dumps(record))
+        with pytest.raises(ValueError, match="budget request differs"):
+            project._worker("budget", configuration, campaign, resolved, provenance)
+
+
+def test_budget_request_reuses_native_cube_without_changing_campaign(tmp_path):
+    _, campaign, configuration, _, _ = settings(tmp_path)
+    campaign = replace(
+        campaign,
+        start_year=2021,
+        end_year=2022,
+        start_month_day="05-01",
+        end_month_day="10-31",
+    )
+    original = campaign.to_mapping()
+    configuration["budget_request"] = {
+        "zg_top_pa": 70000.0,
+        "zg_bottom": "surface_pressure",
+        "zg_bottom_pa": None,
+        "allow_bottom_overflow": True,
+        "end_month_day": "05-02",
+    }
+    request = project.resolve_budget_request(configuration, campaign)
+    assert campaign.to_mapping() == original
+    assert project.budget_time_window(request, 2021) == (
+        "2021-05-01T00:00:00",
+        "2021-05-02T23:00:00",
+    )
+    assert project.budget_time_window(request, 2022) == (
+        "2022-05-01T00:00:00",
+        "2022-05-02T23:00:00",
+    )
+    # Retrieval still receives its original fixed pressure bounds.
+    acquisition = project._domain_args(campaign)
+    assert acquisition[acquisition.index("--zg-top-pa") + 1] == "80000.0"
+    assert "--zg-bottom-pa" in acquisition
+    for staging in (
+        specs.StagingSpec("flux-cube"),
+        specs.StagingSpec("full-cube", "integration"),
+    ):
+        with pytest.raises(ValueError, match="full-cube native-all"):
+            project.resolve_budget_request(
+                configuration, replace(campaign, staging_spec=staging)
+            )
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        None,
+        [],
+        {"region": "pnw_bartusek"},
+        {"zg_top_pa": True},
+        {"zg_top_pa": float("nan")},
+        {"zg_top_pa": 99.0},
+        {"zg_bottom_pa": 100001.0},
+        {"zg_top_pa": 100000.0},
+        {"zg_bottom": "unknown"},
+        {"zg_bottom": "surface_pressure"},
+        {"zg_bottom_pa": None},
+        {"allow_bottom_overflow": "true"},
+        {"start_month_day": "6-01"},
+        {"start_month_day": "02-30"},
+        {"start_month_day": "05-31"},
+        {"end_month_day": "06-02"},
+        {"start_month_day": "06-02", "end_month_day": "06-01"},
+    ],
+)
+def test_invalid_budget_request_rejected_before_submission(tmp_path, override):
+    resolved, _, configuration, file, _ = settings(tmp_path)
+    configuration["budget_request"] = override
+    file.write_text(json.dumps(configuration))
+    environment = {
+        "EHB_FG_SETTINGS_FILE": str(file),
+        "EHB_FG_WORKSPACE_ROOT": str(resolved.workspace),
+        "EHB_FG_PROJECT_ROOT": str(resolved.project),
+    }
+    with pytest.raises(ValueError):
+        project._configuration(environment)
+    assert not resolved.output.exists()
+    assert not resolved.logs.exists()

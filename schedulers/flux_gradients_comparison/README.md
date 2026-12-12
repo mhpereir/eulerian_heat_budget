@@ -122,6 +122,39 @@ for numerical policies, local controls and comparison artifact profiles. New
 profiles validate stored artifacts and identities; scientific closure requires
 the separately declared real-data evaluation.
 
+## Reuse native-all inputs for a different calculation volume
+
+The optional top-level `budget_request` describes calculation boundaries and
+season independently of the immutable `campaign` that produced the input:
+
+```json
+{
+  "budget_request": {
+    "zg_top_pa": 70000.0,
+    "zg_bottom": "surface_pressure",
+    "zg_bottom_pa": null,
+    "allow_bottom_overflow": true,
+    "start_month_day": "05-01",
+    "end_month_day": "10-31"
+  }
+}
+```
+
+Omitted fields inherit the acquisition settings. The horizontal footprint,
+margin and years always remain those of the input campaign. Changed pressure
+bounds require `full-cube` with `native-all` support; the normal loader and
+geometry checks still verify actual coverage in the worker. Dates must stay
+within the acquired season. A two-day smoke may use `end_month_day: "05-02"`
+in its own immutable settings and run ID. Retrieval and consolidation continue
+to use only the original campaign, without changing its ID, hash or producer.
+
+Budget execution records include `resolved_budget_request`; workers revalidate
+it before calculation. The original consolidation dependency and full payload
+checks remain mandatory. The surface-700 annual artifact profile is
+`gradient-surface-700-2021`. See the
+[surface experiment plan](../../docs/flux-gradients-comparison/gradient-advection-surface-700-2021-plan.md)
+for the fixed evaluation sequence and scientific interpretation.
+
 ## Future submissions
 
 Invoke the Venus and command-center workflows before deployment or submission.

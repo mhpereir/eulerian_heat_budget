@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import socket
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
+from datetime import date
 from pathlib import Path
 
 PROJECT_ROOT = str(Path(__file__).resolve().parents[1])
@@ -298,6 +300,7 @@ def _configuration(environ=os.environ):
     resolve_calculation_settings(
         settings["calculation"], campaign.staging_spec.cube_mode
     )
+    resolve_budget_request(settings, campaign)
     return settings_file, digest, settings, campaign, paths
 
 
@@ -352,7 +355,73 @@ def resolve_calculation_settings(calculation, cube_mode):
     return resolved, arguments
 
 
-def _domain_args(campaign):
+def budget_time_window(request, year):
+    """Resolve inclusive hourly bounds without extending acquisition coverage."""
+    days = []
+    for key in ("start_month_day", "end_month_day"):
+        value = request[key]
+        if not isinstance(value, str) or not re.fullmatch(r"\d{2}-\d{2}", value):
+            raise ValueError(f"budget_request.{key} must use MM-DD.")
+        days.append(date.fromisoformat(f"{year:04d}-{value}"))
+    return days[0].isoformat() + "T00:00:00", days[1].isoformat() + "T23:00:00"
+
+
+def resolve_budget_request(settings, campaign):
+    """Keep calculation bounds separate from the immutable acquisition campaign."""
+    vertical_keys = ("zg_top_pa", "zg_bottom", "zg_bottom_pa", "allow_bottom_overflow")
+    keys = (*vertical_keys, "start_month_day", "end_month_day")
+    request = {key: getattr(campaign, key) for key in keys}
+    override = settings.get("budget_request", {})
+    if not isinstance(override, dict) or set(override) - set(keys):
+        raise ValueError("Unknown or invalid budget_request settings.")
+    request.update(override)
+    for key in ("zg_top_pa", "zg_bottom_pa"):
+        value = request[key]
+        if key == "zg_bottom_pa" and value is None:
+            continue
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or not 100 <= value <= 100000
+        ):
+            raise ValueError(
+                f"budget_request.{key} must be a pressure in 100-100000 Pa."
+            )
+        request[key] = float(value)
+    if request["zg_bottom"] not in ("surface_pressure", "pressure_level"):
+        raise ValueError("budget_request.zg_bottom is invalid.")
+    if request["zg_bottom"] == "surface_pressure":
+        if request["zg_bottom_pa"] is not None:
+            raise ValueError("A surface budget_request must have zg_bottom_pa=null.")
+    elif (
+        request["zg_bottom_pa"] is None
+        or request["zg_bottom_pa"] <= request["zg_top_pa"]
+    ):
+        raise ValueError(
+            "A fixed budget_request needs bottom pressure greater than top."
+        )
+    if type(request["allow_bottom_overflow"]) is not bool:
+        raise ValueError("budget_request.allow_bottom_overflow must be boolean.")
+    changed_vertical = any(
+        request[key] != getattr(campaign, key) for key in vertical_keys
+    )
+    if changed_vertical and campaign.staging_spec != specs.StagingSpec(
+        "full-cube", "native-all"
+    ):
+        raise ValueError(
+            "Changed budget pressure bounds require full-cube native-all input."
+        )
+    for year in range(campaign.start_year, campaign.end_year + 1):
+        start, end = budget_time_window(request, year)
+        acquired_start, acquired_end = campaign.time_window(year)
+        if not acquired_start <= start <= end <= acquired_end:
+            raise ValueError("budget_request time window must lie within acquisition.")
+    return request
+
+
+def _domain_args(campaign, *, budget_request=None):
+    vertical = budget_request or asdict(campaign)
     if campaign.region is not None:
         args = ["--region", campaign.region]
     else:
@@ -367,15 +436,15 @@ def _domain_args(campaign):
         "--margin-n",
         str(campaign.margin_n),
         "--zg-top-pa",
-        str(campaign.zg_top_pa),
+        str(vertical["zg_top_pa"]),
         "--zg-bottom",
-        campaign.zg_bottom,
+        vertical["zg_bottom"],
     ]
-    if campaign.zg_bottom_pa is not None:
-        args += ["--zg-bottom-pa", str(campaign.zg_bottom_pa)]
+    if vertical["zg_bottom_pa"] is not None:
+        args += ["--zg-bottom-pa", str(vertical["zg_bottom_pa"])]
     args += [
         "--allow-bottom-overflow"
-        if campaign.allow_bottom_overflow
+        if vertical["allow_bottom_overflow"]
         else "--no-allow-bottom-overflow"
     ]
     if campaign.include_benchmark_variables:
@@ -415,6 +484,7 @@ def main():
         json.dumps(
             {
                 "action": args.action,
+                "budget_request": resolve_budget_request(settings, campaign),
                 "git": provenance,
                 "paths": paths.to_mapping(),
                 "python": sys.executable,
@@ -599,6 +669,8 @@ def _submit(action, settings_file, digest, settings, campaign, paths, provenance
         record["resolved_calculation"], _ = resolve_calculation_settings(
             settings["calculation"], campaign.staging_spec.cube_mode
         )
+    if kind == "budget" and "budget_request" in settings:
+        record["resolved_budget_request"] = resolve_budget_request(settings, campaign)
     record_path = destination / "research_execution.json"
     atomic_write_json(record_path, record)
     record["job_id"] = qsub(kind, yearly=kind == "budget", dependency=dependency)
@@ -683,6 +755,13 @@ def _worker(action, settings, campaign, paths, provenance):
                 raise ValueError(
                     "Worker comparison policy/environment differs from its reserved identity."
                 )
+    if (
+        action == "budget"
+        and "budget_request" in settings
+        and execution.get("resolved_budget_request")
+        != resolve_budget_request(settings, campaign)
+    ):
+        raise ValueError("Worker budget request differs from its reserved identity.")
     configure_worker_threads(action, settings)
     prepare_worker_scratch(paths, action, os.environ["PBS_JOBID"])
     if action == "consolidate":
@@ -770,6 +849,14 @@ def _worker(action, settings, campaign, paths, provenance):
         )
         # Revalidate the full immutable campaign and payloads before calculation.
         validate_consolidated_campaign(paths.cache)
+        request = resolve_budget_request(settings, campaign)
+        start, end = budget_time_window(request, year)
+        common = _domain_args(campaign, budget_request=request) + [
+            "--time-start",
+            start,
+            "--time-end",
+            end,
+        ]
         _, calculation_arguments = resolve_calculation_settings(
             settings["calculation"], campaign.staging_spec.cube_mode
         )

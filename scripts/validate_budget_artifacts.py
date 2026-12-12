@@ -149,6 +149,7 @@ COMPARISON_PNGS = ("gradient_advection_comparison.png", "gradient_terrain_exposu
 for _name, _bottom, _top in (
     ("gradient-fixed-500-300-2021", "pressure_level", 30000.0),
     ("gradient-surface-500-2021", "surface_pressure", 50000.0),
+    ("gradient-surface-700-2021", "surface_pressure", 70000.0),
 ):
     _base = PROFILES["fixed-500-300-2021"]
     PROFILES[_name] = replace(

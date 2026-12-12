@@ -339,22 +339,34 @@ def test_full_cube_cache_through_gradient_budget(tmp_path, coverage, surface):
         loaded.close()
 
 
-@pytest.mark.parametrize("surface", [False, True])
-def test_comparison_artifact_profile_end_to_end(tmp_path, monkeypatch, surface):
+@pytest.mark.parametrize(
+    "profile_name",
+    [
+        "gradient-fixed-500-300-2021",
+        "gradient-surface-500-2021",
+        "gradient-surface-700-2021",
+    ],
+)
+def test_comparison_artifact_profile_end_to_end(tmp_path, monkeypatch, profile_name):
     """Contract: exercise the new validator profile on a short synthetic artifact."""
     from dataclasses import replace
 
     from test_validate_budget_artifacts import _run_info
 
-    ds, request = atmosphere(surface=surface, moving=True)
+    template = validator.PROFILES[profile_name]
+    ds, request = atmosphere(
+        surface=template.zg_bottom == "surface_pressure", moving=True
+    )
     ds = ds.assign_coords(
         lat=np.linspace(40.0, 60.0, 7), lon=np.linspace(-130.0, -110.0, 7)
     )
-    request = replace(request, bbox=(40.0, 60.0, -130.0, -110.0))
+    request = replace(
+        request,
+        bbox=(40.0, 60.0, -130.0, -110.0),
+        zg_top_pressure=template.zg_top_pressure,
+        zg_bottom_pressure=template.zg_bottom_pressure,
+    )
     result = calculation(ds, request)
-    template = validator.PROFILES[
-        "gradient-surface-500-2021" if surface else "gradient-fixed-500-300-2021"
-    ]
     profile = replace(
         template,
         time_start=str(result.time.values[0]),
@@ -449,3 +461,52 @@ def test_atmospheric_flux_surface_switch_is_exact_noop(dtype, chunked):
             npt.assert_array_equal(
                 result[f"{adjusted}_{face}"], result[f"{original}_{face}"]
             )
+
+
+def test_native_all_atmospheric_cache_supports_surface_700_budget(tmp_path):
+    """A new integration volume consumes original native-all fields read-only."""
+    from test_arco_cache import _request, _source_cfg, _staged_source_cfg
+    from test_staging_contract import source
+
+    from src_arco import cache, selection
+
+    ds = source()
+    acquisition = replace(
+        _request(),
+        zg_top_pressure=30000.0,
+        zg_bottom="pressure_level",
+        zg_bottom_pressure=50000.0,
+    )
+    requested = replace(
+        acquisition,
+        zg_top_pressure=70000.0,
+        zg_bottom="surface_pressure",
+        zg_bottom_pressure=None,
+    )
+    staging = specs.StagingSpec("full-cube", "native-all")
+    tile = cache.build_arco_cache_tile(
+        ds, acquisition, include_benchmark_variables=False, staging_spec=staging
+    )
+    cache.write_tile(
+        tmp_path,
+        tile,
+        _source_cfg(),
+        acquisition,
+        include_benchmark_variables=False,
+        staging_spec=staging,
+    )
+    before = (tmp_path / "cache.sqlite").read_bytes()
+    with io.load_dataset(
+        _staged_source_cfg(staged_cache_root=str(tmp_path)),
+        specs.SurfaceBehaviour(True, False, "none"),
+        requested,
+        requirements=specs.AdvectionComparisonSpec().input_requirements,
+    ) as loaded:
+        actual = calculation(loaded, requested)
+        expected = calculation(
+            selection.with_pressure_bounds_from_levels(ds).sel(level=loaded.level),
+            requested,
+        )
+        xr.testing.assert_allclose(actual, expected, rtol=1e-11, atol=1.0)
+        assert bool(np.isfinite(actual.to_array()).all())
+    assert (tmp_path / "cache.sqlite").read_bytes() == before
