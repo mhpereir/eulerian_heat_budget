@@ -7,12 +7,12 @@ import argparse
 import csv
 import json
 import os
-from pathlib import Path
 import re
 import sys
 import tempfile
-from typing import Any, Mapping, Sequence
-
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PLOTS_DIR = REPO_ROOT / "results" / "plots"
@@ -180,7 +180,9 @@ def _write_catalog_atomically(
             delete=False,
         ) as temporary:
             temporary_path = Path(temporary.name)
-            writer = csv.DictWriter(temporary, fieldnames=fieldnames, extrasaction="raise")
+            writer = csv.DictWriter(
+                temporary, fieldnames=fieldnames, extrasaction="raise"
+            )
             writer.writeheader()
             writer.writerows(rows)
             temporary.flush()

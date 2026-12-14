@@ -5,19 +5,18 @@ from __future__ import annotations
 
 import argparse
 import csv
-from dataclasses import dataclass
-from datetime import datetime
 import json
-from pathlib import Path
 import sqlite3
 import sys
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
-from matplotlib.patches import Patch
 from matplotlib import colors as mcolors
-
+from matplotlib.patches import Patch
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -25,7 +24,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 try:
     from src import config
-except Exception:
+except ImportError:
     config = None
 
 
@@ -115,7 +114,9 @@ class Tile:
 
     @property
     def vertical_order(self) -> int:
-        return VERTICAL_DOMAIN_ORDER.get(self.vertical_domain, VERTICAL_DOMAIN_ORDER["unknown"])
+        return VERTICAL_DOMAIN_ORDER.get(
+            self.vertical_domain, VERTICAL_DOMAIN_ORDER["unknown"]
+        )
 
     @property
     def level_range_hpa(self) -> str:
@@ -135,7 +136,9 @@ class TimelineGroup:
 
     @property
     def vertical_order(self) -> int:
-        return VERTICAL_DOMAIN_ORDER.get(self.vertical_domain, VERTICAL_DOMAIN_ORDER["unknown"])
+        return VERTICAL_DOMAIN_ORDER.get(
+            self.vertical_domain, VERTICAL_DOMAIN_ORDER["unknown"]
+        )
 
     @property
     def label(self) -> str:
@@ -263,7 +266,9 @@ def write_coverage_timeline(tiles: list[Tile], path: Path, *, title: str) -> Non
     min_width_days = 1.0 / 24.0
     for group, y_pos in zip(groups, y_positions):
         base_color = region_colors[group.region]
-        facecolor = _shade_color(base_color, VERTICAL_SHADE.get(group.vertical_domain, 0.2))
+        facecolor = _shade_color(
+            base_color, VERTICAL_SHADE.get(group.vertical_domain, 0.2)
+        )
         for tile in sorted(group.tiles, key=_tile_sort_key):
             if tile.start_dt is None or tile.end_dt is None:
                 continue
@@ -312,7 +317,14 @@ def write_coverage_timeline(tiles: list[Tile], path: Path, *, title: str) -> Non
             ("surface_700hpa", "surface-700 hPa"),
         ]
     ]
-    missing_legend = [Patch(facecolor="white", edgecolor="#222222", hatch="///", label="missing zarr path")]
+    missing_legend = [
+        Patch(
+            facecolor="white",
+            edgecolor="#222222",
+            hatch="///",
+            label="missing zarr path",
+        )
+    ]
     handles = region_legend + vertical_legend + missing_legend
     ax.legend(
         handles=handles,
@@ -389,7 +401,9 @@ def _tile_csv_row(tile: Tile) -> dict[str, Any]:
         "vertical_domain_label": tile.vertical_domain_label,
         "zg_top_pressure_pa": _optional_number(tile.request.get("zg_top_pressure")),
         "zg_bottom": tile.request.get("zg_bottom", ""),
-        "zg_bottom_pressure_pa": _optional_number(tile.request.get("zg_bottom_pressure")),
+        "zg_bottom_pressure_pa": _optional_number(
+            tile.request.get("zg_bottom_pressure")
+        ),
         "include_benchmark": int(tile.include_benchmark),
         "source_kind": tile.source_kind,
         "arco_path": tile.arco_path,
@@ -449,8 +463,8 @@ def _tile_sort_key(tile: Tile) -> tuple[Any, ...]:
         tile.level_min_pa,
         tile.level_max_pa,
         int(tile.include_benchmark),
-        tile.start_dt or datetime.min,
-        tile.end_dt or datetime.min,
+        tile.start_dt or datetime.min.replace(tzinfo=UTC),
+        tile.end_dt or datetime.min.replace(tzinfo=UTC),
         tile.tile_id,
     )
 
@@ -466,7 +480,9 @@ def _region_sort_value(region: str) -> int:
 
 
 def _region_color_map(regions: list[str]) -> dict[str, str]:
-    unique_regions = sorted(set(regions), key=lambda region: (_region_sort_value(region), region))
+    unique_regions = sorted(
+        set(regions), key=lambda region: (_region_sort_value(region), region)
+    )
     return {
         region: REGION_PALETTE[index % len(REGION_PALETTE)]
         for index, region in enumerate(unique_regions)
@@ -481,7 +497,9 @@ def _region_name(lat_min: float, lat_max: float, lon_min: float, lon_max: float)
     return f"bbox {lat_min:g}:{lat_max:g}, {lon_min:g}:{lon_max:g}"
 
 
-def _bbox_matches(left: tuple[float, float, float, float], right: tuple[float, float, float, float]) -> bool:
+def _bbox_matches(
+    left: tuple[float, float, float, float], right: tuple[float, float, float, float]
+) -> bool:
     return all(abs(float(a) - float(b)) <= 1e-6 for a, b in zip(left, right))
 
 
@@ -525,7 +543,7 @@ def _shade_color(base_color: str, white_mix: float) -> tuple[float, float, float
 def _loads_json(value: str) -> dict[str, Any]:
     loaded = json.loads(value)
     if not isinstance(loaded, dict):
-        raise ValueError(f"Expected JSON object, got {type(loaded).__name__}")
+        raise TypeError(f"Expected JSON object, got {type(loaded).__name__}")
     return loaded
 
 
@@ -545,7 +563,10 @@ def _parse_datetime(value: str | None) -> datetime | None:
                 tz = marker + tz_tail
                 break
         text = f"{prefix}.{suffix[:6].ljust(6, '0')}{tz}"
-    return datetime.fromisoformat(text).replace(tzinfo=None)
+    parsed = datetime.fromisoformat(text)
+    return (
+        parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    )
 
 
 def _optional_number(value: Any) -> float | str:
