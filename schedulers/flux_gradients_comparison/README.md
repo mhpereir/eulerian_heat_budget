@@ -112,6 +112,13 @@ legacy calculation object with:
 Do not include `use_surface_variables` with this preset. It always evaluates
 legacy surface off, legacy surface on, and surface-aware gradient Q, sharing
 storage and compression. The default output aliases remain legacy surface off.
+Use `advection_comparison: "flux-gradient"` for just legacy surface-off flux
+and surface-aware gradient Q. The three-method preset remains unchanged.
+For the full-column benchmark, use a fresh benchmark-enabled campaign with a
+100 Pa top, surface-pressure bottom and overflow enabled. Follow the
+[fixed 2021 plan](../../docs/flux-gradients-comparison/full-column-advection-2021-plan.md).
+Gradient intermediates are evaluated in 168-output-hour batches with the
+original neighboring time samples retained across boundaries.
 Method I is rejected. Preflight resolves the per-method metadata and workers
 verify it against the reserved execution identity, including the NumPy version.
 Use fresh immutable settings and run IDs. This change deploys no code and

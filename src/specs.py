@@ -90,8 +90,12 @@ class AdvectionComparisonSpec:
     preset: str = "flux-gradient-surface"
 
     def __post_init__(self) -> None:
-        if self.preset != "flux-gradient-surface":
+        if self.preset not in ("flux-gradient", "flux-gradient-surface"):
             raise ValueError(f"Unsupported advection comparison: {self.preset!r}")
+
+    @property
+    def include_surface_flux(self) -> bool:
+        return self.preset == "flux-gradient-surface"
 
     @property
     def input_requirements(self) -> InputRequirements:

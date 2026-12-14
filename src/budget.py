@@ -342,8 +342,16 @@ def calculate_budget(
             context,
             comparison,
         ).compute()
+        if benchmark_ds is not None:
+            from .advection_benchmark import add_advection_benchmark
+
+            out = add_advection_benchmark(out, DomainSpecs)
         if plot_flag:
             plot_diagnostics.plot_advection_comparison(out, plot_diag_path)
+            if benchmark_ds is not None:
+                from .advection_benchmark import plot_advection_benchmark
+
+                plot_advection_benchmark(out, plot_diag_path)
 
     print("Plotting diagnostics...")
     if plot_flag:

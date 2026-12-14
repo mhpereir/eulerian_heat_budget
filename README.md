@@ -56,6 +56,11 @@ python scripts/run_budget.py --region pnw_bartusek \
 
 The preset requires full-cube winds and all three surface fields. Omit the
 legacy global surface flags; the preset resolves each method separately.
+For the full-atmosphere benchmark, use `--advection-comparison flux-gradient`
+with `--include-benchmark-variables`, a 100 Pa top and surface-pressure bottom.
+This evaluates legacy flux without surface correction and surface-aware Q.
+The [2021 full-column experiment](docs/flux-gradients-comparison/full-column-advection-2021-plan.md)
+defines benchmark/top-face alignment, staging and validation.
 The inherited face-flux calculation remains the default. Any eventual integration into
 `production_development_staged` requires extensive numerical verification and
 a separate integration decision.

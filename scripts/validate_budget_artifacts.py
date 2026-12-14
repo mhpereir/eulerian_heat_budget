@@ -38,6 +38,7 @@ class ValidationProfile:
     png_count: int
     required_pngs: tuple[str, ...]
     advection_comparison: bool = False
+    comparison_preset: str = "flux-gradient-surface"
 
 
 PROFILES = {
@@ -167,6 +168,30 @@ for _name, _bottom, _top in (
     )
 
 
+PROFILES["gradient-full-column-benchmark-2021"] = replace(
+    PROFILES["full-column-benchmark-2021"],
+    time_start="2021-05-01T01:00:00",
+    time_end="2021-10-31T22:00:00",
+    time_count=4414,
+    input_start="2021-05-01T00:00:00",
+    input_end="2021-10-31T23:00:00",
+    png_count=22,
+    required_pngs=(
+        *PROFILES["full-column-benchmark-2021"].required_pngs,
+        *COMPARISON_PNGS,
+        "fig5.4_flux_gradient_advection_benchmark.png",
+    ),
+    advection_comparison=True,
+    comparison_preset="flux-gradient",
+)
+PROFILES["gradient-full-column-benchmark-2021-pilot"] = replace(
+    PROFILES["gradient-full-column-benchmark-2021"],
+    time_end="2021-05-02T22:00:00",
+    input_end="2021-05-02T23:00:00",
+    time_count=46,
+)
+
+
 def _comparison_expected_identities(ds):
     """Independent output algebra, distinct from physical closure acceptance."""
     expected = {
@@ -178,22 +203,47 @@ def _comparison_expected_identities(ds):
         "gradient_diabatic_term": ds.dT_dt
         - ds.gradient_advection_with_boundary_term
         - ds.adiabatic_term,
-        "diabatic_flux_surface": ds.dT_dt
-        - ds.advection_flux_surface
-        - ds.adiabatic_term,
-        "flux_surface_effect": ds.advection_flux_surface - ds.advection_term,
         "advection_method_difference": ds.advection_term
         - ds.gradient_advection_with_boundary_term,
-        "surface_advection_method_difference": ds.advection_flux_surface
-        - ds.gradient_advection_with_boundary_term,
-        "advection_flux_surface": _sum_present(ds, "flux_surface_contribution"),
-        "net_mass_advection_surface": _sum_present(ds, "mass_surface_contribution"),
         "storage_product_rule_defect": ds.dT_dt - ds.dT_dt_2,
         "boundary_volume_tendency_defect": ds.dV_dt - ds.boundary_volume_tendency,
-        "advection_discrete_identity_defect": ds.surface_advection_method_difference
+        "advection_discrete_identity_defect": (
+            ds.surface_advection_method_difference
+            if "advection_flux_surface" in ds
+            else ds.advection_method_difference
+        )
         + ds.temperature_weighted_divergence_term
         - ds.kinematic_surface_boundary_defect_term,
     }
+    if "advection_flux_surface" in ds:
+        expected.update(
+            {
+                "diabatic_flux_surface": ds.dT_dt
+                - ds.advection_flux_surface
+                - ds.adiabatic_term,
+                "flux_surface_effect": ds.advection_flux_surface - ds.advection_term,
+                "surface_advection_method_difference": ds.advection_flux_surface
+                - ds.gradient_advection_with_boundary_term,
+                "advection_flux_surface": _sum_present(ds, "flux_surface_contribution"),
+                "net_mass_advection_surface": _sum_present(
+                    ds, "mass_surface_contribution"
+                ),
+            }
+        )
+    if "benchmark_heat_flux_net_lateral_prime" in ds:
+        aligned = ds.benchmark_heat_flux_net_lateral_prime + ds.flux_contribution_top
+        expected.update(
+            {
+                "benchmark_top_face_term": ds.flux_contribution_top,
+                "benchmark_advection_top_adjusted": aligned,
+                "gradient_advection_lateral_equivalent": ds.gradient_advection_with_boundary_term
+                - ds.flux_contribution_top,
+                "advection_flux_minus_benchmark": ds.advection_flux_no_surface
+                - aligned,
+                "advection_gradient_minus_benchmark": ds.gradient_advection_with_boundary_term
+                - aligned,
+            }
+        )
     for direction in ("horizontal", "zonal", "meridional"):
         prefix = f"{direction}_terrain"
         expected[f"{direction}_gradient_advection_term"] = (
@@ -226,20 +276,21 @@ def _validate_reduction_identity(name, actual, expected, scale):
 
 
 def _validate_comparison_dataset(ds):
+    preset = ds.attrs.get("advection_comparison")
+    _require(
+        preset in ("flux-gradient", "flux-gradient-surface"),
+        "Unknown comparison preset.",
+    )
+    surface_flux = preset == "flux-gradient-surface"
     required = {
         "advection_flux_no_surface",
-        "advection_flux_surface",
-        "net_mass_advection_surface",
         "horizontal_gradient_advection_term",
         "vertical_gradient_advection_term",
         "gradient_advection_term",
         "surface_anomaly_motion_term",
         "gradient_advection_with_boundary_term",
         "gradient_diabatic_term",
-        "diabatic_flux_surface",
-        "flux_surface_effect",
         "advection_method_difference",
-        "surface_advection_method_difference",
         "gradient_covered_volume",
         "gradient_missing_volume",
         "vertical_raw_underground_donor_volume",
@@ -263,6 +314,39 @@ def _validate_comparison_dataset(ds):
         "surface_omega_native_minus_kinematic_rms",
         "surface_omega_kinematic_minus_qs_mean",
     }
+    surface_fields = {
+        "advection_flux_surface",
+        "net_mass_advection_surface",
+        "diabatic_flux_surface",
+        "flux_surface_effect",
+        "surface_advection_method_difference",
+    }
+    if surface_flux:
+        required.update(surface_fields)
+    else:
+        _require(not surface_fields & set(ds), "Unrequested surface-flux outputs.")
+        _require(
+            ds.attrs.get("identity_defect_flux_reference") == "flux_no_surface",
+            "Incorrect identity-defect flux reference.",
+        )
+    if "benchmark_heat_flux_net_lateral_prime" in ds:
+        required.update(
+            {
+                "benchmark_top_face_term",
+                "benchmark_advection_top_adjusted",
+                "gradient_advection_lateral_equivalent",
+                "advection_flux_minus_benchmark",
+                "advection_gradient_minus_benchmark",
+            }
+        )
+        _require(
+            bool(ds.attrs.get("advection_benchmark_boundary_alignment")),
+            "Missing benchmark boundary alignment.",
+        )
+        _require(
+            bool(ds.attrs.get("advection_benchmark_coverage_limitation")),
+            "Missing benchmark cap limitation.",
+        )
     volume_indicators = (
         "occupied_underground_center",
         "surface_cut",
@@ -284,7 +368,7 @@ def _validate_comparison_dataset(ds):
     faces = ["west", "east", "south", "north", "top"]
     if "flux_contribution_bottom" in ds:
         faces.append("bottom")
-    for face in faces:
+    for face in faces if surface_flux else []:
         required.update(
             (f"flux_surface_contribution_{face}", f"mass_surface_contribution_{face}")
         )
@@ -311,7 +395,7 @@ def _validate_comparison_dataset(ds):
         f"Missing comparison variables: {sorted(required - set(ds))}",
     )
     for name, value in {
-        "advection_comparison": "flux-gradient-surface",
+        "advection_comparison": preset,
         "advection_comparison_version": "Q-v1",
         "vertical_gradient_method": "Q",
         "vertical_derivative_backend": "numpy.gradient",
@@ -678,7 +762,7 @@ def _validate_provenance(
     _require(cli_args.get("write_netcdf") is True, "NetCDF output was disabled.")
     if profile.advection_comparison:
         _require(
-            cli_args.get("advection_comparison") == "flux-gradient-surface",
+            cli_args.get("advection_comparison") == profile.comparison_preset,
             "Comparison preset missing from provenance.",
         )
         resolved = info.get("advection_comparison", {})
@@ -862,6 +946,10 @@ def _validate_dataset(ds: xr.Dataset, profile: ValidationProfile) -> dict:
             )
 
     if profile.advection_comparison:
+        _require(
+            ds.attrs.get("advection_comparison") == profile.comparison_preset,
+            "Dataset comparison preset differs from the declared profile.",
+        )
         identities.update(_validate_comparison_dataset(ds))
         if profile.zg_bottom == "pressure_level":
             _require(

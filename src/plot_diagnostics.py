@@ -40,7 +40,8 @@ def plot_advection_comparison(ds, plot_dir):
     fig, axes = plt.subplots(3, 1, figsize=(12, 10), sharex=True)
     for ax, series in zip(axes, panels):
         for name, label in series:
-            ax.plot(ds.time, ds[name] * rate, label=label, linewidth=1)
+            if name in ds:
+                ax.plot(ds.time, ds[name] * rate, label=label, linewidth=1)
         ax.axhline(0, color="0.6", linewidth=0.5)
         ax.set_ylabel("K h$^{-1}$")
         ax.legend(loc="best", fontsize=9)
@@ -411,6 +412,22 @@ def fig1_benchmark_mass_continuity(
     )
 
 
+def mass_residual_fraction(advection_terms, dV_dt):
+    """Continuity mismatch / gross face transport at each hour; zero -> NaN."""
+    names = [
+        f"mass_flux_contribution_{face}"
+        for face in ("west", "east", "south", "north", "top", "bottom")
+        if f"mass_flux_contribution_{face}" in advection_terms
+    ]
+    if not names:
+        raise ValueError("Mass residual normalization requires signed face fluxes.")
+    gross = abs(advection_terms[names].to_array("face")).sum("face", skipna=False)
+    net, tendency, gross = xr.align(
+        advection_terms.net_mass_advection, dV_dt, gross, join="exact"
+    )
+    return abs(net - tendency) / gross.where(gross > 0)
+
+
 def fig2_mass_advection_residual_timeseries(
     advection_terms: xr.Dataset,
     dV_dt: xr.DataArray,
@@ -495,19 +512,7 @@ def fig2_mass_advection_residual_timeseries(
     plt.savefig(plot_dir + "/fig2_mass_residual_time_series.png", dpi=300)
     plt.close()
 
-    # parse through the vars in advection_terms
-    mass_vars = []
-    heat_vars = []
-    for component in advection_terms.data_vars:
-        if "mass" in str(component) or "net" in str(component):
-            mass_vars.append(str(component))
-        else:
-            heat_vars.append(str(component))
-
-    # epsilon_mass_advection = abs(net) / sum (abs ( advection_per_surface ))
-    eps_mass = np.abs(delta_mass) / np.sum(
-        np.abs([advection_terms[mass] for mass in mass_vars])
-    )
+    eps_mass = mass_residual_fraction(advection_terms, dV_dt)
 
     fig, ax = plt.subplots(
         figsize=_publication_figsize("single", SINGLE_PANEL_ASPECT),
@@ -1013,6 +1018,13 @@ def fig5_benchmark_comparison(
     ax[2].set_xlabel("Time")
     ax[2].set_ylabel(r"[K m$^2$ Pa s$^{-1}$]")
     ax[2].set_title(r"T' Heat-flux ($\mathcal{H}'$) comparison")
+    if "gradient_advection_lateral_equivalent" in results:
+        ax[2].plot(
+            results.time,
+            results.gradient_advection_lateral_equivalent,
+            color="C0",
+            label="Gradient Q + boundary - top face",
+        )
     ax[2].legend(fontsize=LEGEND_FONT_SIZE_PT)
 
     _apply_stacked_figure_layout(fig, 3)

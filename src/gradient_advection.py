@@ -7,6 +7,7 @@ not force the gradient result to agree with either historical wall estimate.
 from __future__ import annotations
 
 import json
+from dataclasses import fields, replace
 
 import numpy as np
 import xarray as xr
@@ -23,25 +24,28 @@ INDICATOR = "Affected-volume/contribution indicator; not a measured error or bou
 
 
 def comparison_metadata(spec, *, core=None, support=None):
+    methods = {
+        "flux_no_surface": {"use_surface_variables": False},
+        "gradient_surface": {
+            "use_surface_variables": True,
+            "vertical_method": "Q",
+            "surface_height_correction": "none",
+        },
+    }
+    if spec.include_surface_flux:
+        methods["flux_surface_legacy"] = {
+            "use_surface_variables": True,
+            "surface_variable_mode": "combined",
+        }
     out = {
         "advection_comparison": spec.preset,
         "advection_comparison_version": "Q-v1",
         "advection_default": "flux_no_surface",
-        "comparison_methods": json.dumps(
-            {
-                "flux_no_surface": {"use_surface_variables": False},
-                "flux_surface_legacy": {
-                    "use_surface_variables": True,
-                    "surface_variable_mode": "combined",
-                },
-                "gradient_surface": {
-                    "use_surface_variables": True,
-                    "vertical_method": "Q",
-                    "surface_height_correction": "none",
-                },
-            },
-            sort_keys=True,
+        "comparison_methods": json.dumps(methods, sort_keys=True),
+        "identity_defect_flux_reference": (
+            "flux_surface_legacy" if spec.include_surface_flux else "flux_no_surface"
         ),
+        "gradient_output_batch_hours": 168,
         "shared_budget_context": "legacy_core_geometry_mean_storage_compression",
         "surface_omega_diagnostic_scope": "ground proxy; not a control boundary for fixed-pressure slabs",
         "horizontal_gradient_policy": spec.gradient.horizontal_policy,
@@ -439,6 +443,57 @@ def compute_gradient_advection(core, halo, support, domain, surface, context, po
     return register_comparison_units(out)
 
 
+def compute_gradient_advection_batched(
+    core, halo, support, domain, surface, context, policy, *, batch_hours=168
+):
+    """Bound intermediate memory, keeping centered time stencils across batches."""
+    if type(batch_hours) is not int or batch_hours < 1:
+        raise ValueError("Gradient batch_hours must be a positive integer.")
+    output_time = context.dT_dt.time
+    if not output_time.to_index().equals(core.time[1:-1].to_index()):
+        raise ValueError("Gradient batching requires the complete centered time axis.")
+    derivative_fields = {
+        "d_dt_T",
+        "dV_dt",
+        "dV_dt_true",
+        "dT_dt",
+        "dT_dt_2",
+        "volume_change_storage_term",
+        "adiabatic_term",
+    }
+    outputs = []
+    for start in range(0, output_time.size, batch_hours):
+        stop = min(start + batch_hours, output_time.size)
+        times = output_time.isel(time=slice(start, stop))
+        # Original input endpoints are retained for every centered output hour.
+        input_times = core.time.isel(time=slice(start, stop + 2))
+        values = {}
+        for field in fields(context):
+            value = getattr(context, field.name)
+            if "time" in value.dims:
+                value = value.sel(
+                    time=times if field.name in derivative_fields else input_times
+                )
+            values[field.name] = value
+        output = compute_gradient_advection(
+            core.sel(time=input_times),
+            halo.sel(time=input_times),
+            support.sel(time=input_times),
+            domain,
+            surface,
+            replace(context, **values),
+            policy,
+        ).compute()
+        if not output.get_index("time").equals(times.to_index()):
+            raise ValueError("Gradient batching changed centered output coverage.")
+        outputs.append(output)
+        print(
+            f"Gradient Q: completed {stop}/{output_time.size} hourly outputs",
+            flush=True,
+        )
+    return xr.concat(outputs, dim="time", join="exact", compat="equals")
+
+
 def register_comparison_units(ds):
     """Deliberate derived attributes; never inherit raw variable units."""
     for name in ds.data_vars:
@@ -473,44 +528,47 @@ def register_comparison_units(ds):
 def assemble_advection_comparison(
     reference, core, halo, support, domain, surface, context, spec
 ):
-    adjusted = terms.calculate_face_advection(
-        core,
-        halo,
-        context.T_domain_avg,
-        context.ds_cell_areas,
-        context.ds_weights_areas,
-        domain,
-        SurfaceBehaviour(surface.allow_bottom_overflow, True, "combined"),
-    ).sel(time=reference.time)
-    extra = compute_gradient_advection(
+    extra = compute_gradient_advection_batched(
         core, halo, support, domain, surface, context, spec.gradient
     )
     extra["advection_flux_no_surface"] = reference.advection_term
-    extra["advection_flux_surface"] = adjusted.net_heat_advection
-    extra["net_mass_advection_surface"] = adjusted.net_mass_advection
-    for face in ("west", "east", "south", "north", "top", "bottom"):
-        for original, new in (
-            ("flux_contribution", "flux_surface_contribution"),
-            ("mass_flux_contribution", "mass_surface_contribution"),
-        ):
-            if f"{original}_{face}" in adjusted:
-                extra[f"{new}_{face}"] = adjusted[f"{original}_{face}"]
     gradient = extra.gradient_advection_with_boundary_term
-    extra["diabatic_flux_surface"] = (
-        reference.dT_dt - extra.advection_flux_surface - reference.adiabatic_term
-    )
     extra["gradient_diabatic_term"] = (
         reference.dT_dt - gradient - reference.adiabatic_term
     )
-    extra["flux_surface_effect"] = (
-        extra.advection_flux_surface - reference.advection_term
-    )
     extra["advection_method_difference"] = reference.advection_term - gradient
-    extra["surface_advection_method_difference"] = (
-        extra.advection_flux_surface - gradient
-    )
+    identity_difference = extra.advection_method_difference
+    if spec.include_surface_flux:
+        adjusted = terms.calculate_face_advection(
+            core,
+            halo,
+            context.T_domain_avg,
+            context.ds_cell_areas,
+            context.ds_weights_areas,
+            domain,
+            SurfaceBehaviour(surface.allow_bottom_overflow, True, "combined"),
+        ).sel(time=reference.time)
+        extra["advection_flux_surface"] = adjusted.net_heat_advection
+        extra["net_mass_advection_surface"] = adjusted.net_mass_advection
+        for face in ("west", "east", "south", "north", "top", "bottom"):
+            for original, new in (
+                ("flux_contribution", "flux_surface_contribution"),
+                ("mass_flux_contribution", "mass_surface_contribution"),
+            ):
+                if f"{original}_{face}" in adjusted:
+                    extra[f"{new}_{face}"] = adjusted[f"{original}_{face}"]
+        extra["diabatic_flux_surface"] = (
+            reference.dT_dt - extra.advection_flux_surface - reference.adiabatic_term
+        )
+        extra["flux_surface_effect"] = (
+            extra.advection_flux_surface - reference.advection_term
+        )
+        extra["surface_advection_method_difference"] = (
+            extra.advection_flux_surface - gradient
+        )
+        identity_difference = extra.surface_advection_method_difference
     extra["advection_discrete_identity_defect"] = (
-        extra.surface_advection_method_difference
+        identity_difference
         + extra.temperature_weighted_divergence_term
         - extra.kinematic_surface_boundary_defect_term
     )
