@@ -223,3 +223,17 @@ checks, syntax checks for all 19 tracked shell/PBS scripts and `git diff --check
 also passed. Existing ERA5 artifacts remain tied to their original calculation
 commit; this local correction does not substitute a new calculation into those
 results.
+
+## Block execution optimization
+
+The 2026-12-16 block execution implementation preserves the scalar Q and
+surface reconstruction routines as independent references. It adds immutable
+pressure-layout preparation, grouped native derivatives and bounded batches of
+partial-cell Gauss quadrature. The xarray adapter now calls a block kernel;
+the scientific operators, reductions, legacy outputs and 168-output-hour time
+batches are unchanged.
+
+See the [performance validation record](gradient-advection-performance-validation.md)
+for complete-output comparisons, the expanded local suite, synthetic timings
+and memory evidence. These local checks do not establish the annual ERA5/Venus
+runtime. The matched short ERA5 check remains the next acceptance step.

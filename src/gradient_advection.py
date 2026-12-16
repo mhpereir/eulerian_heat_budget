@@ -52,6 +52,8 @@ def comparison_metadata(spec, *, core=None, support=None):
         "horizontal_derivative_edge_order": 1,
         "vertical_gradient_method": spec.gradient.vertical_method,
         "vertical_derivative_backend": "numpy.gradient",
+        "vertical_execution_kernel": surface_reconstruction.VERTICAL_EXECUTION_KERNEL,
+        "vertical_working_tile_columns": surface_reconstruction.VERTICAL_WORKING_TILE_COLUMNS,
         "vertical_derivative_numpy_version": np.__version__,
         "vertical_pressure_units": "Pa",
         "vertical_derivative_edge_order": 2,
@@ -258,15 +260,17 @@ def _vertical_integrands(
     ).reset_coords(drop=True)
     selected = selected.rename(level="support_level")
     theta = selected.T - mean
+    layout = surface_reconstruction._prepare_vertical_layout(
+        selected.support_level.values,
+        core.level.values,
+        _plain(core.p_end).values,
+        _plain(core.p_start).values,
+    )
     inputs = [
-        selected.support_level,
         theta,
         selected.w,
-        core.level,
         intervals.top,
         intervals.bottom,
-        _plain(core.p_end),
-        _plain(core.p_start),
         _plain(core.sp),
         surface_state.theta_surface,
         surface_omega,
@@ -280,15 +284,16 @@ def _vertical_integrands(
     ]
     inputs = xr.unify_chunks(*inputs)
     result = xr.apply_ufunc(
-        surface_reconstruction.vertical_column_integrands,
+        surface_reconstruction.vertical_block_integrands,
         *inputs,
-        input_core_dims=[["support_level"]] * 3 + [["level"]] * 5 + [[]] * 3,
+        input_core_dims=[["support_level"]] * 2 + [["level"]] * 2 + [[]] * 3,
         output_core_dims=[["level"]] * 6 + [[]] * 3 + [["level"]] * 3,
         kwargs={
+            "layout": layout,
             "surface": domain.zg_bottom == "surface_pressure",
             "separation_pa": policy.minimum_surface_separation_pa,
         },
-        vectorize=True,
+        vectorize=False,
         dask="parallelized",
         output_dtypes=[np.float64] * 12,
         join="exact",

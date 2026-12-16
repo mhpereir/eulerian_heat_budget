@@ -35,6 +35,15 @@ for the original surface-value placement, derivative, and partial-cell concerns.
 The [retrieval investigation](docs/flux-gradients-comparison/data-retrieval-and-staging.md)
 supplies the source inspection and data-availability evidence behind the plan.
 
+The [gradient performance design](docs/flux-gradients-comparison/gradient-advection-performance-design.md)
+defines the proposed block execution architecture and numerical-equivalence goals.
+Its [implementation and test plan](docs/flux-gradients-comparison/gradient-advection-performance-implementation-plan.md)
+maps the changes to functions, exact checks, float64 roundoff tolerances and
+performance targets. The block kernel is implemented and tested locally; the
+[performance validation record](docs/flux-gradients-comparison/gradient-advection-performance-validation.md)
+records numerical equivalence and measured kernel timings. Matched ERA5/Venus
+performance acceptance remains a separate step.
+
 Dual staging, loading, versioned provenance, and the isolated execution adapter
 are implemented, with offline tests and paired ERA5 acceptance. See the
 [implementation and validation record](docs/flux-gradients-comparison/staging-validation.md),
