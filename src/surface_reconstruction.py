@@ -122,6 +122,11 @@ def vertical_column_integrands(
     Returns cell means of -omega*dtheta/dp and theta*domega/dp, plus diagnostic
     order, boundary-override flags, donor gap and independent native omega at p_s.
     """
+    if np.all(np.asarray(bottom) <= np.asarray(top)):
+        return tuple(
+            np.nan if i in (6, 8) else 0.0 if i == 7 else np.zeros(len(core_p))
+            for i in range(12)
+        )
     p, theta, omega, nodes, temp, wind, discarded, native_surface = (
         build_atmospheric_profile(
             p,
@@ -468,7 +473,11 @@ def vertical_block_integrands(
     columns = int(np.prod(outer))
     levels = layout.core_index.size
     outputs = tuple(
-        np.zeros(columns if i in (6, 7, 8) else (columns, levels), dtype=np.float64)
+        np.full(
+            columns if i in (6, 7, 8) else (columns, levels),
+            np.nan if i in (6, 8) else 0.0,
+            dtype=np.float64,
+        )
         for i in range(12)
     )
     for start in range(0, columns, tile_columns):
@@ -477,6 +486,12 @@ def vertical_block_integrands(
         tile = [
             np.asarray(a[index] if outer else a[None], dtype=np.float64) for a in arrays
         ]
+        active = np.any(tile[3] > tile[2], axis=-1)
+        if not active.any():
+            continue
+        all_active = active.all()
+        if not all_active:
+            tile = [a[active] for a in tile]
         t, w = (a[:, layout.permutation] for a in tile[:2])
         upper, lower, ps, ts, ws = tile[2:]
         native, usable, full, reconstructed = _classify_vertical_columns(
@@ -494,7 +509,9 @@ def vertical_block_integrands(
         ):
             raise ValueError("Missing vertical surface constraint.")
         out = tuple(a[start:stop] for a in outputs)
-        rows, last = np.arange(stop - start), native - 1
+        if not all_active:
+            out = tuple(a[active] for a in out)
+        rows, last = np.arange(len(ps)), native - 1
         out[6][:] = ps - layout.pressure[usable - 1]
         out[7][:] = native - usable
         out[8][:] = w[rows, last] + (ps - layout.pressure[last]) * (
@@ -515,6 +532,9 @@ def vertical_block_integrands(
             out,
             surface=surface,
         )
+        if not all_active:
+            for target, values in zip(outputs, out):
+                target[start + np.flatnonzero(active)] = values
     return tuple(
         a.reshape(outer if i in (6, 7, 8) else outer + (levels,))
         for i, a in enumerate(outputs)

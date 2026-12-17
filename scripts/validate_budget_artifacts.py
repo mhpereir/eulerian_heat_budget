@@ -465,6 +465,22 @@ def _validate_comparison_dataset(ds):
         )
     if ds.attrs.get("gradient_component_schema_version") == "1":
         required.discard("horizontal_gradient_advection_term")
+    if (
+        ds.attrs.get("boundary_policy")
+        == "atmospheric_fixed_slab_or_clipped_top_surface_v2"
+    ):
+        required.update(
+            {
+                "surface_top_empty_area",
+                "surface_top_empty_area_percent",
+                "surface_top_crossing_area",
+                "surface_top_crossing_area_percent",
+                "surface_top_crossing_boundary_term",
+                "surface_top_crossing_absolute_boundary_term",
+                "surface_top_pressure_deficit_max",
+                "surface_omega_diagnostic_area",
+            }
+        )
     _require(
         required <= set(ds),
         f"Missing comparison variables: {sorted(required - set(ds))}",
@@ -526,7 +542,9 @@ def _validate_comparison_dataset(ds):
             expected_units = "m2 Pa"
         elif name.endswith("_area"):
             expected_units = "m2"
-        elif "donor_" in name and name.endswith(("_min", "_max")):
+        elif (
+            "donor_" in name and name.endswith(("_min", "_max"))
+        ) or name == "surface_top_pressure_deficit_max":
             expected_units = "Pa"
         elif name.endswith("_count") or name == "vertical_stencil_spacing_ratio_max":
             expected_units = "1"
@@ -541,6 +559,54 @@ def _validate_comparison_dataset(ds):
             ds[name].attrs.get("units") == expected_units, f"Incorrect units on {name}."
         )
     _validate_gradient_component_metadata(ds)
+    if (
+        ds.attrs.get("boundary_policy")
+        == "atmospheric_fixed_slab_or_clipped_top_surface_v2"
+    ):
+        _require(
+            ds.attrs.get("boundary_temperature_policy")
+            == "central_time_T2m_even_when_surface_above_top",
+            "Missing crossing-temperature approximation policy.",
+        )
+        for label in ("empty", "crossing"):
+            area = ds[f"surface_top_{label}_area"]
+            _require(
+                bool(((area >= 0) & (area <= ds.boundary_motion_covered_area)).all()),
+                f"Invalid surface-top {label} area.",
+            )
+            _validate_identity(
+                f"surface_top_{label}_area_percent",
+                ds[f"surface_top_{label}_area_percent"],
+                100 * area / ds.boundary_motion_covered_area,
+            )
+        _validate_reduction_identity(
+            "surface_omega_diagnostic_area",
+            ds.surface_omega_diagnostic_area,
+            ds.boundary_motion_covered_area - ds.surface_top_empty_area,
+            ds.boundary_motion_covered_area,
+        )
+        _require(
+            bool((ds.surface_omega_diagnostic_area > 0).all()),
+            "No occupied diagnostic area.",
+        )
+        _require(
+            bool((ds.surface_top_pressure_deficit_max >= 0).all()),
+            "Negative top pressure deficit.",
+        )
+        _require(
+            bool((ds.surface_top_crossing_absolute_boundary_term >= 0).all()),
+            "Negative absolute crossing heat.",
+        )
+        absolute = ds.surface_top_crossing_absolute_boundary_term
+        signed = abs(ds.surface_top_crossing_boundary_term)
+        _require(
+            bool((signed <= absolute * (1 + 64 * np.finfo(float).eps)).all()),
+            "Signed crossing heat exceeds its absolute contribution.",
+        )
+        _require(
+            bool(((ds.surface_top_crossing_area > 0) | (absolute == 0)).all()),
+            "Crossing heat requires a crossing stencil.",
+        )
     identities = {}
     for name, expected in _comparison_expected_identities(ds).items():
         direction = name.removesuffix("_gradient_advection_term")

@@ -1,0 +1,98 @@
+# Surface-top crossing implementation and regression contract
+
+Date: 2026-12-17. Research branch: `project/flux-gradients-comparison`.
+This implements [NUM-05-D3](numerical-design-questions.md#num-05-d3-allow-surface-top-crossings-with-a-clipped-boundary-tendency).
+The pre-change reference is `3ca3f98d9a35c54cdfd2634c866fb3c2e9feb52d`.
+No existing ERA5 result or input is overwritten.
+
+## Implemented behavior
+
+`gradient_advection.compute_surface_boundary_motion()` clips the effective
+boundary before applying the existing centered derivative:
+$q_{s,b}=D_t\max(p_s,p_t)$. `compute_gradient_advection()` uses it for $B'$
+and the boundary-volume tendency. The temperature factor remains
+$T_s(t_i)-\overline T(t_i)$ even when the central column is empty. The complete
+three-sample stencil determines crossing exposure. Physical $q_s$, surface
+pressure slopes and kinematic surface omega are unchanged.
+
+The surface-domain geometry checks admit zero-depth columns while requiring
+positive total volume at every supplied time, complete represented depth and
+the clipped-volume tendency identity. Fixed slabs intersecting terrain and
+actually truncated surface columns remain rejected. Shared storage,
+compression, mean temperature and legacy face geometry are unchanged.
+
+Both vertical kernels skip empty columns before validating atmospheric donors
+or building a profile. Their vertical integrals and collision counts are zero;
+unused surface-donor gap and native-omega estimates are NaN internally. Reduced
+surface-omega diagnostics include only occupied columns. An entirely occupied
+batch retains the original area-reduction order to preserve previous outputs.
+
+The boundary policy is versioned independently from the unchanged Q operator:
+`atmospheric_fixed_slab_or_clipped_top_surface_v2`. Run metadata records the
+central-time T2m approximation and its warning. When terrain is well above the
+fixed top in altitude, meaning substantially lower surface pressure, this
+temperature can poorly represent gained/lost atmosphere during crossings.
+Exposure is not a measured error bound; persistently empty columns give zero
+boundary heat.
+
+New hourly diagnostics are:
+
+- `surface_top_empty_area` and `surface_top_empty_area_percent`;
+- `surface_top_crossing_area` and `surface_top_crossing_area_percent`;
+- signed `surface_top_crossing_boundary_term` and
+  `surface_top_crossing_absolute_boundary_term`;
+- `surface_top_pressure_deficit_max`, in Pa;
+- `surface_omega_diagnostic_area`, in square metres.
+
+`q_s_b` is an internal time/latitude/longitude field. Existing saved elementary
+advection components and totals retain their names. Artifact validation requires
+the new fields for policy v2, checks their units, area partitions, percentages,
+heat-contribution bounds and temperature policy, and still accepts historical
+policy-v1 artifacts.
+
+The zero-flow analytic case also exposed an inherited Dask 0/0 warning in the
+legacy mass-flux fraction. Its denominator is now masked when exactly zero.
+The undefined result remains NaN; defined values retain the same arithmetic.
+
+## Deterministic evidence
+
+[tests/test_surface_top_crossing.py](../../tests/test_surface_top_crossing.py)
+checks independently specified depth changes and heat integrals: entering and
+leaving signs, nonzero $B'$ at an empty central sample, the chosen 10 K surface
+anomaly, and a linear partial-column integral that requires physical surface
+omega rather than the clipped tendency. It also covers equality at the top,
+persistently empty columns, missing unused donors, scalar/block agreement,
+chunk/time seams, rejection of zero total volume and corrupted artifact policy.
+The fixed-slab and cap guards remain in the existing gradient tests.
+
+Four complete synthetic budgets were also evaluated with the actual pre-change
+source and the candidate source. All existing numerical fields were exactly
+equal: 118 for the fixed slab, 114 for terrain, 114 for overflow and 153 for the
+full-column three-method case. New diagnostics and boundary-policy metadata are
+additions. This is regression evidence, not independent physical closure.
+
+Local quality gate: **534 tests passed** with warnings treated as errors in
+237.11 seconds, using dev_env (Python 3.12.13, NumPy 2.3.5, xarray 2026.7.0,
+pytest 9.1.1). Ruff, format checking, pip dependency validation, all three CLI
+help checks and syntax checks for 19 shell/PBS files passed.
+
+## Matched ERA5 regression
+
+Use the original `pnw-2021-mayoct-500-300-full-cube-native-20261205` input cache,
+produced at `e5824dc4af5463d20c0460823179b8c1e902ac04`, with a separate budget
+request for surface to 65000 Pa and bottom overflow enabled. Preserve all three
+methods, Q and diagnostic plotting. Do not retrieve or relabel the inputs.
+
+First compare May 1-2 against pilot `2594115.venus` at `94158b5`. After it passes,
+compare May-October against annual `2594116.venus` at the same historical commit.
+Require 46 and 4414 output hours respectively, all existing fields compared,
+zero surface-top crossing/empty diagnostics, provenance and transfer checks,
+artifact validation and visual inspection. Check exact equality first and report
+any float64 roundoff separately. New metadata and diagnostic fields are expected
+additions. Plot differences from intervening documented plotting fixes must be
+distinguished from changes to the underlying budget arrays.
+
+Command-center task A11 indexes the immutable settings, source, jobs and local
+validation evidence. Passing the 650 hPa regression establishes preservation
+where no top crossing occurs. A real surface-700 hPa experiment remains a
+separate subsequent scientific evaluation.

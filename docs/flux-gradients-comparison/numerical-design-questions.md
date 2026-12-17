@@ -35,9 +35,17 @@ Further decisions, 2026-12-10: NUM-01-D1 adopts surface proxies without height
 corrections; NUM-02-D3 selects NumPy Q first and defers I; NUM-04-D1 records
 deterministic development tests and a later audit of their scientific coverage.
 
+Update, 2026-12-17:
+[NUM-05-D3](#num-05-d3-allow-surface-top-crossings-with-a-clipped-boundary-tendency)
+accepts a clipped boundary tendency `q_s_b` and the central-time surface
+temperature approximation for surface-top crossings. This is a documented
+extension implemented on 2026-12-17, motivated by comparison on surface-700 hPa.
+
 The common definitions remain $T'=T-\overline T$,
 $G=G_h+G_v$, and $B'=\int_A T'_s q_s\,dA$. Compression uses full $T$.
 Storage and compression remain shared between the compared budgets.
+For the newly accepted crossing extension, replace q_s in B' only with
+q_s_b as defined in NUM-05-D3; preserve physical q_s for surface omega.
 
 ## NUM-01: what location and averaging meaning do surface variables have?
 
@@ -481,7 +489,8 @@ claiming that the proxy-based estimate has passed scientific validation.
 Status: user decision on scope, 2026-12-10. The main purpose of a fixed
 pressure-level bottom is an exclusively atmospheric closure control.
 Do not add general boundary-crossing/time-quadrature machinery for this
-initial use case.
+initial use case. The later NUM-05-D3 decision below supersedes its rejection
+of surface-top crossings only; the following records the initial scope.
 
 Support two explicit cases:
 
@@ -515,6 +524,77 @@ Tests should establish both volume identities, preserve the fixed-bottom
 flux, and verify rejection of unsupported geometry. Detailed formulations for
 the rejected cases are deferred, not prerequisites for the initial tests.
 See [implementation plan section 3.6](gradient-advection-implementation-plan.md#36-boundary-motion-must-match-the-represented-domain).
+
+### NUM-05-D3: allow surface-top crossings with a clipped boundary tendency
+
+Status: user decision, accepted and implemented locally on 2026-12-17.
+See the [implementation record](surface-top-crossing-validation.md); queued
+regression and real-data crossing acceptance are separate gates. This extends NUM-05-D2 for surface-pressure
+bottoms crossing the fixed top. Terrain-intersecting fixed-pressure slabs and
+actually truncated surface columns remain deferred.
+
+The next comparison should use the same PNW Bartusek surface-to-700 hPa domain
+and 2021 extended-summer inputs as the historical flux calculation. Preserve
+the rejected 700 hPa pilot and accepted 650 hPa results as separate experiments.
+The comparison now admits these intersections. Deterministic tests cover the
+new geometry; agreement with real data remains a separate question.
+
+For fixed top pressure $p_t$, introduce a separate effective boundary and
+tendency, named `q_s_b` in code:
+
+$$
+p_{s,b}=\max(p_s,p_t),\qquad
+q_{s,b}=D_t p_{s,b},\qquad
+\Delta p=p_{s,b}-p_t=\max(p_s-p_t,0).
+$$
+
+Apply clipping to every input time before the existing centered derivative:
+$q_{s,b}(t_i)=[p_{s,b}(t_{i+1})-p_{s,b}(t_{i-1})]/(2\Delta t)$.
+Use this tendency for $B'$ and its matching volume-tendency check only:
+
+$$
+B'(t_i)\approx\sum_j A_j
+  [T_{s,j}(t_i)-\overline T(t_i)]q_{s,b,j}(t_i),\qquad
+D_t\mathcal V=\sum_j A_jq_{s,b,j}.
+$$
+
+Use the existing T2m surface proxy for $T_s(t_i)$ even where $p_s(t_i)<p_t$.
+Do not interpolate a crossing temperature or substitute a pressure-level
+temperature in this first experiment. Do not apply the instantaneous
+$p_s(t_i)>p_t$ mask to $B'$: a currently empty column can have nonzero boundary
+motion over its time stencil. A column empty throughout the stencil has
+$q_{s,b}=0$ and contributes nothing to $B'$. No extra mean-temperature correction
+is introduced. Retain a positive total occupied domain volume at every required
+time so the common mean remains defined.
+
+**Approximation warning:** terrain substantially above the fixed top in
+altitude means $p_s$ substantially below $p_t$ in pressure. In such domains,
+the surface temperature used during crossing stencils can poorly represent
+the temperature of atmosphere gained or lost inside the volume. Significant
+errors are possible, especially with large temperature contrasts or extensive
+crossings. The size of the pressure separation is not an error estimate.
+Persistently empty columns still contribute zero boundary heat; the warning
+does not imply a heat contribution wherever terrain is above the top. Record
+the approximation and crossing exposure when interpreting the comparison;
+no numerical error bound or acceptance threshold is established here.
+
+Preserve physical $q_s=D_t p_s$, surface-pressure slopes and
+$\omega_s^{\mathrm{kin}}=q_s+\mathbf v_{h,s}\cdot\nabla_h p_s$ unchanged.
+Never use `q_s_b` in this fluid-velocity relation. For $p_s\le p_t$, the column
+has zero occupied depth and contributes zero to $G_v$; its surface omega
+must not become an artificial 700 hPa velocity anchor. Computing that field
+over the input grid for diagnostics is distinct from using it in an occupied
+vertical integral. Empty columns must not require a reconstructed vertical
+profile. An occupied column within a crossing stencil still uses the physical
+surface omega. Native horizontal terrain-donor handling is unchanged.
+
+The implementation must update the geometry guards, boundary-motion assembly,
+empty-column handling and affected diagnostics together. Test the independently
+known clipped-volume tendency, entering/leaving signs, nonzero $B'$ at an empty
+central sample, zero integrals for persistently empty columns, and unchanged
+physical surface omega. Fully atmospheric slabs and previously supported
+surface domains must retain their results within float64 roundoff. See
+[implementation plan section 3.6](gradient-advection-implementation-plan.md#36-boundary-motion-must-match-the-represented-domain).
 
 ## Resolution record required before numerical implementation
 

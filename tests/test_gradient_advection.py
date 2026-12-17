@@ -191,14 +191,12 @@ def test_fixed_slab_surface_variation_does_not_change_volume_or_add_boundary():
     )
 
 
-@pytest.mark.parametrize("case", ["fixed_crossing", "top_crossing", "cap"])
+@pytest.mark.parametrize("case", ["fixed_crossing", "cap"])
 def test_geometry_guards_include_time_endpoints(case):
     """Contract: reject deferred control-boundary geometries explicitly."""
     ds, request = atmosphere(surface=case != "fixed_crossing")
     if case == "fixed_crossing":
         ds.sp[0, 0, 0] = 69000.0
-    elif case == "top_crossing":
-        ds.sp[0, 0, 0] = 29000.0
     else:
         ds.sp[:] = 110000.0
         ds.T2m[:] = 292.0

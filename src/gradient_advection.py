@@ -47,7 +47,7 @@ def comparison_metadata(spec, *, core=None, support=None):
         ),
         "gradient_output_batch_hours": 168,
         "shared_budget_context": "legacy_core_geometry_mean_storage_compression",
-        "surface_omega_diagnostic_scope": "ground proxy; not a control boundary for fixed-pressure slabs",
+        "surface_omega_diagnostic_scope": "occupied columns only; ground proxy for fixed-pressure slabs",
         "horizontal_gradient_policy": spec.gradient.horizontal_policy,
         "horizontal_derivative_edge_order": 1,
         "vertical_gradient_method": spec.gradient.vertical_method,
@@ -69,7 +69,10 @@ def comparison_metadata(spec, *, core=None, support=None):
         "surface_donor_minimum_separation_pa": spec.gradient.minimum_surface_separation_pa,
         "vertical_reconstruction": "native_point_Q; partial_cells_piecewise_linear_v1",
         "vertical_quadrature": "native_full_cells; split_two_point_Gauss_partial_cells_v1",
-        "boundary_policy": "atmospheric_fixed_slab_or_uncapped_surface_v1",
+        "boundary_policy": "atmospheric_fixed_slab_or_clipped_top_surface_v2",
+        "boundary_motion_tendency": "q_s_b = D_t max(sp, top); physical q_s unchanged",
+        "boundary_temperature_policy": "central_time_T2m_even_when_surface_above_top",
+        "boundary_temperature_warning": "Surface temperature can misrepresent gained/lost atmosphere during crossings, especially when terrain is far above the top; exposure is not an error bound.",
         "time_derivative": "centered_hourly_endpoints_excluded",
         "horizontal_exposure_interpretation": INDICATOR,
         "geometry_tolerance_ulps": 64,
@@ -121,9 +124,15 @@ def validate_comparison_inputs(core, halo, support, domain):
         if domain.zg_bottom == "pressure_level"
         else domain.zg_top_pressure
     )
-    if not bool((halo.sp > bound).all().compute()):
+    if domain.zg_bottom == "pressure_level" and not bool(
+        (halo.sp > bound).all().compute()
+    ):
         raise ValueError(
             "Unsupported terrain-intersecting or crossing control boundary."
+        )
+    if not bool((core.sp > domain.zg_top_pressure).any(AREA_DIMS).all().compute()):
+        raise ValueError(
+            "Comparison requires positive occupied volume at every input time."
         )
     faces = [domain.zg_top_pressure]
     if domain.zg_bottom == "pressure_level":
@@ -150,7 +159,9 @@ def validate_comparison_geometry(core, halo, domain, surface, context):
         if domain.zg_bottom == "pressure_level"
         else domain.zg_top_pressure
     )
-    if not bool((halo.sp > bound).all().compute()):
+    if domain.zg_bottom == "pressure_level" and not bool(
+        (halo.sp > bound).all().compute()
+    ):
         raise ValueError(
             "Unsupported terrain-intersecting or crossing control boundary."
         )
@@ -166,7 +177,7 @@ def validate_comparison_geometry(core, halo, domain, surface, context):
         message="Occupied intervals differ from the reference cell weights.",
     )
     expected_depth = (
-        core.sp - domain.zg_top_pressure
+        (core.sp - domain.zg_top_pressure).clip(min=0)
         if domain.zg_bottom == "surface_pressure"
         else xr.ones_like(core.sp) * (bound - domain.zg_top_pressure)
     )
@@ -195,6 +206,28 @@ def compute_surface_omega(surface_state, sp):
         q_s + surface_state.u_surface * slopes.dx + surface_state.v_surface * slopes.dy
     )
     return xr.Dataset({"q_s": q_s, "omega_surface_kinematic": omega.sel(time=q_s.time)})
+
+
+def compute_surface_boundary_motion(sp, top_pressure):
+    """Clipped column motion, kept separate from physical surface kinematics.
+
+    Classify the complete centered stencil. A column empty at its center can
+    still gain or lose atmospheric volume between the endpoints.
+    """
+    effective = sp.clip(min=float(top_pressure))
+    q_s_b = terms.compute_time_derivative(effective.rename("sp_boundary"))
+    occupied = sp > top_pressure
+    previous = occupied.shift(time=1, fill_value=False)
+    following = occupied.shift(time=-1, fill_value=False)
+    crossing = (occupied != previous) | (occupied != following)
+    return xr.Dataset(
+        {
+            "q_s_b": q_s_b,
+            "empty": ~occupied.sel(time=q_s_b.time),
+            "crossing": crossing.sel(time=q_s_b.time),
+            "pressure_deficit": (top_pressure - sp).clip(min=0).sel(time=q_s_b.time),
+        }
+    )
 
 
 def compute_native_horizontal_advection(core, halo, mean):
@@ -364,13 +397,41 @@ def compute_gradient_advection(core, halo, support, domain, surface, context, po
         name="vertical_gradient_advection_term",
     )
     if domain.zg_bottom == "surface_pressure":
-        bp = covered_integral(
-            surface_state.theta_surface * motion.q_s, area, dims=AREA_DIMS
+        boundary = compute_surface_boundary_motion(
+            _plain(core.sp), domain.zg_top_pressure
         )
-        volume_tendency_expected = covered_integral(motion.q_s, area, dims=AREA_DIMS)
+        boundary_heat = surface_state.theta_surface * boundary.q_s_b
+        bp = covered_integral(boundary_heat, area, dims=AREA_DIMS)
+        volume_tendency_expected = covered_integral(
+            boundary.q_s_b, area, dims=AREA_DIMS
+        )
+        for label in ("empty", "crossing"):
+            out[f"surface_top_{label}_area"] = (area * boundary[label]).sum(AREA_DIMS)
+            out[f"surface_top_{label}_area_percent"] = (
+                100 * out[f"surface_top_{label}_area"] / area.sum(AREA_DIMS)
+            )
+        out["surface_top_crossing_boundary_term"] = covered_integral(
+            boundary_heat, area * boundary.crossing, dims=AREA_DIMS
+        )
+        out["surface_top_crossing_absolute_boundary_term"] = covered_integral(
+            abs(boundary_heat), area * boundary.crossing, dims=AREA_DIMS
+        )
+        out["surface_top_pressure_deficit_max"] = boundary.pressure_deficit.max(
+            AREA_DIMS
+        )
     else:
         bp = xr.zeros_like(mean)
         volume_tendency_expected = xr.zeros_like(mean)
+        for name in (
+            "empty_area",
+            "empty_area_percent",
+            "crossing_area",
+            "crossing_area_percent",
+            "crossing_boundary_term",
+            "crossing_absolute_boundary_term",
+            "pressure_deficit_max",
+        ):
+            out[f"surface_top_{name}"] = xr.zeros_like(mean)
     _require_close(
         context.dV_dt,
         volume_tendency_expected,
@@ -416,18 +477,34 @@ def compute_gradient_advection(core, halo, support, domain, surface, context, po
     out["gradient_missing_volume"] = xr.zeros_like(volume)
     out["gradient_covered_volume"] = volume
     out["boundary_motion_covered_area"] = xr.ones_like(mean) * area.sum(AREA_DIMS)
-    mismatch = vertical.native_surface_omega - motion.omega_surface_kinematic
-    out["surface_omega_native_minus_kinematic_mean"] = covered_integral(
-        mismatch, area, dims=AREA_DIMS
-    ) / area.sum(AREA_DIMS)
-    out["surface_omega_native_minus_kinematic_rms"] = np.sqrt(
-        covered_integral(mismatch**2, area, dims=AREA_DIMS) / area.sum(AREA_DIMS)
+    occupied_columns = (measure > 0).any("level")
+    diagnostic_area = (
+        area
+        if bool(occupied_columns.all().compute())
+        else area.where(occupied_columns, 0)
     )
-    out["surface_omega_kinematic_minus_qs_mean"] = covered_integral(
-        motion.omega_surface_kinematic - motion.q_s, area, dims=AREA_DIMS
-    ) / area.sum(AREA_DIMS)
+    out["surface_omega_diagnostic_area"] = xr.ones_like(mean) * diagnostic_area.sum(
+        AREA_DIMS
+    )
+    mismatch = vertical.native_surface_omega - motion.omega_surface_kinematic
+    out["surface_omega_native_minus_kinematic_mean"] = (
+        covered_integral(mismatch, diagnostic_area, dims=AREA_DIMS)
+        / out.surface_omega_diagnostic_area
+    )
+    out["surface_omega_native_minus_kinematic_rms"] = np.sqrt(
+        covered_integral(mismatch**2, diagnostic_area, dims=AREA_DIMS)
+        / out.surface_omega_diagnostic_area
+    )
+    out["surface_omega_kinematic_minus_qs_mean"] = (
+        covered_integral(
+            motion.omega_surface_kinematic - motion.q_s, diagnostic_area, dims=AREA_DIMS
+        )
+        / out.surface_omega_diagnostic_area
+    )
     out["native_surface_boundary_defect_term"] = (
-        covered_integral(surface_state.theta_surface * mismatch, area, dims=AREA_DIMS)
+        covered_integral(
+            surface_state.theta_surface * mismatch, diagnostic_area, dims=AREA_DIMS
+        )
         if domain.zg_bottom == "surface_pressure"
         else xr.zeros_like(mean)
     )
@@ -510,7 +587,9 @@ def register_comparison_units(ds):
             units = "m2 Pa"
         elif name.endswith("_area"):
             units = "m2"
-        elif "donor_" in name and name.endswith(("_min", "_max")):
+        elif (
+            "donor_" in name and name.endswith(("_min", "_max"))
+        ) or name == "surface_top_pressure_deficit_max":
             units = "Pa"
         elif name.endswith("_count") or name == "vertical_stencil_spacing_ratio_max":
             units = "1"

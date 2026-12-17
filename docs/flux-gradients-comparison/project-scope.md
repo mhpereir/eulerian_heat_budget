@@ -177,13 +177,24 @@ time stencil.
 
 User decision, 2026-12-10:
 [NUM-05-D2](numerical-design-questions.md#num-05-d2-limit-initial-boundary-geometries)
-limits the initial comparison to these two cases. Use simple guards over all
+limited the initial comparison to these two cases. Use simple guards over all
 required samples, including time-difference endpoints, and preserve the
 centered-hourly time convention. Terrain-intersecting fixed slabs, control-
 boundary crossings and actually capped surface volumes require separate
 formulations and are deferred; they do not justify adding general crossing
 quadrature to the first implementation. Surface-following partial cells and
 their native-center donor switches remain in scope.
+
+User decision, 2026-12-17:
+[NUM-05-D3](numerical-design-questions.md#num-05-d3-allow-surface-top-crossings-with-a-clipped-boundary-tendency)
+extends the planned surface case to the historical surface-700 hPa domain.
+Use a separate $q_{s,b}=D_t\max(p_s,p_t)$ in $B'$ and retain $T_s(t_i)$
+as its temperature proxy even when the central-time surface is above the
+top in altitude. Large separation can make this crossing approximation
+inaccurate. Preserve physical q_s and surface omega. This decision supersedes
+the surface-top rejection only. The
+[implementation record](surface-top-crossing-validation.md) separates local
+controls from the surface-650 regression and future real-data crossing tests.
 
 Within each paired comparison, calculate storage and compression once and
 reuse them. Retain the same input samples, constants, geometry, pressure

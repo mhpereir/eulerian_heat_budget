@@ -521,7 +521,9 @@ def compute_advective_term(
             residual_denom = residual_denom + np.abs(mass_adv_wall)
 
     if integral_diagnostics_flag:
-        eps = np.abs(out["net_mass_advection"]) / residual_denom
+        eps = np.abs(out["net_mass_advection"]) / residual_denom.where(
+            residual_denom != 0
+        )
         out["abs_mass_advection_residual_fraction"] = eps
 
     return out

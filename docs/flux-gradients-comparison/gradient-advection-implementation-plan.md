@@ -5,6 +5,13 @@ Status: initial Q implementation completed locally, 2026-12-10. The
 maps the implemented interfaces, numerical decisions and deterministic evidence.
 Method I and new ERA5 gradient acceptance remain separate follow-up work.
 
+Update, 2026-12-17: NUM-05-D3 accepts a surface-top crossing extension with
+a clipped boundary tendency and central-time T_s approximation. Section 3.6
+records the new contract and warning. See the
+[implementation record](surface-top-crossing-validation.md) for code, tests and
+regression requirements. Earlier validation remains tied to the initial geometry
+restrictions.
+
 Inspected research commit: ba37d4d2c6275d5c1dec03ae5a85a2c6c472ed74, on
 project/flux-gradients-comparison. The [staging acceptance](era5-acceptance-results.md)
 establishes exact inherited face-budget equality for the two input layouts.
@@ -30,7 +37,8 @@ supersede the earlier requirement to implement a horizontal terrain fit first.
 The subsequent 2026-12-10 boundary-scope decision is recorded in
 [NUM-05-D2](numerical-design-questions.md#num-05-d2-limit-initial-boundary-geometries).
 Use fixed-pressure bottoms as fully atmospheric closure controls. Keep simple
-geometry/tendency checks and defer capped or boundary-crossing formulations.
+geometry/tendency checks. NUM-05-D3 below now accepts surface-top crossings;
+fixed-slab crossings and actually truncated surface columns remain deferred.
 
 User decisions, 2026-12-10:
 [NUM-01-D1](numerical-design-questions.md#num-01-d1-use-surface-proxies-without-height-corrections)
@@ -96,7 +104,10 @@ B'=\int_A (T_s-\overline T)q_s\,dA,\qquad q_s=\partial_t p_s.
 $$
 
 There is no extra mean-temperature volume-change correction in $B'$.
-For a fully atmospheric fixed-pressure slab, $B'=0$.
+For a fully atmospheric fixed-pressure slab, $B'=0$. For the accepted
+surface-top crossing extension, use $q_{s,b}=D_t\max(p_s,p_t)$ in $B'$
+with the central-time T_s approximation in section 3.6. This extension is
+implemented under NUM-05-D3; physical q_s retains its definition.
 
 Retain the existing public advection_term and diabatic_term as $A_{F0}$ and
 $D_0=S-A_{F0}-C$ in the new comparison mode. Add $D_s=S-A_{Fs}-C$ and
@@ -209,11 +220,15 @@ $$
 This follows from equality of fluid and boundary normal velocities, the same
 impermeability condition used in the Reynolds cancellation. It does not equate
 their pressure-coordinate components when horizontal flow crosses surface-
-pressure contours. Keep $q_s$ in $B'$ and the fluid omega in vertical advection.
+pressure contours. The initial fully occupied case uses $q_s$ in $B'$.
+NUM-05-D3 uses the separate $q_{s,b}$ in $B'$ for the crossing extension;
+physical q_s and the fluid-omega formula above stay unchanged.
 
 Use native atmospheric omega inside the column and this anchor only when
 reconstructing the surface interval. Do not replace all column omega values
-or modify compression to enforce continuity.
+or modify compression to enforce continuity. A column with $p_s\le p_t$
+has no occupied vertical interval and no G_v contribution. Computing a
+surface-omega diagnostic there must not create a velocity anchor at p_t.
 
 Retain the difference between the kinematic anchor and an independently
 extrapolated native-omega estimate as a diagnostic. The kinematic condition
@@ -640,9 +655,10 @@ coverage rather than silently omit occupied volume.
 User decision, 2026-12-10:
 [NUM-05-D2](numerical-design-questions.md#num-05-d2-limit-initial-boundary-geometries).
 The principal use of a fixed pressure-level bottom is a fully atmospheric
-closure control. Limit the first comparison to the two cases below, using
-simple geometry guards and the existing centered-hourly derivative. General
-boundary-switching interpolation and time quadrature are outside this stage.
+closure control. The initial implementation supports the two cases below,
+using simple geometry guards and the existing centered-hourly derivative.
+The 2026-12-17 NUM-05-D3 extension below additionally accepts surface-top
+crossings with an explicit temperature approximation, now implemented. General crossing-time interpolation and quadrature remain deferred.
 
 #### Fixed-pressure atmospheric control
 
@@ -669,7 +685,7 @@ including its sign and atmospheric mask. No new bottom-flux implementation
 is needed. In the gradient formulation the corresponding transport is already
 represented by G; do not add the face contribution to G a second time.
 
-#### Fully represented surface-following volume
+#### Fully represented surface-following volume without top crossings
 
 Require $p_s>p_t$ over the represented footprint at all supplied times used by
 the diagnostic and retain the complete depth to the surface. Enable bottom
@@ -697,25 +713,84 @@ check for the surface case. Set geometry-comparison tolerances from numerical
 precision, not from agreement between advection methods. No new time scheme
 or general moving-boundary framework is required.
 
-Terrain-intersecting fixed slabs, surface/top or surface/fixed-bottom
-crossings, and an actually capped surface-following volume are deferred.
-Reject those configurations for the new comparison with a clear geometry
-message; do not silently discard times/cells or alter the legacy-only route.
-Crossing native cell centers inside an otherwise supported surface-following
-domain remains allowed under NUM-03-D1; it is not a crossing of a control-
-volume boundary.
+#### Accepted extension: surface-top crossings with a T_s approximation
 
-Continue to diagnose the existing centered-time product-rule error separately.
-Supporting the deferred cases would require explicit active-boundary,
-temperature and open-face rules across the time stencil, but that work is
-not a prerequisite for the atmospheric closure control or the surface pilot.
+User decision, 2026-12-17:
+[NUM-05-D3](numerical-design-questions.md#num-05-d3-allow-surface-top-crossings-with-a-clipped-boundary-tendency).
+Resume comparison on the historical PNW Bartusek surface-to-700 hPa domain,
+using the same 2021 extended-summer inputs and shared flux-budget context.
+Preserve the rejected 700 hPa pilot and accepted 650 hPa outputs separately.
+The following is the implemented contract. Deterministic validation and the
+matched surface-650 regression do not establish crossing accuracy in real data.
 
-A surface-to-500 hPa PNW pilot is a possible first surface case: the accepted
-2021 input audit found minimum sp above 684 hPa. This is a proposal to record
-before the gradient runs, not a submitted or accepted new experiment.
-Any pilot must pass the two-case geometry guard before calculation. Reusing
-a native-all cache for another domain still requires the ordinary
-request/capability validation; never rewrite its campaign identity.
+For a surface-pressure bottom, define
+
+$$
+p_{s,b}=\max(p_s,p_t),\qquad q_{s,b}=D_t p_{s,b},\qquad
+\Delta p=\max(p_s-p_t,0).
+$$
+
+Name the separate tendency `q_s_b`; clip all input times before applying the
+existing centered-hourly derivative. Require the represented depth to equal
+$\Delta p$, and verify $D_t\mathcal V=\sum_j A_jq_{s,b,j}$ with the same areas,
+stencil and roundoff tolerances. Preserve the actual input surface pressure.
+The total occupied volume must remain positive at all required times.
+
+Use the central-time surface proxy even when that surface lies outside the
+domain:
+
+$$
+B'(t_i)\approx\sum_j A_j
+  [T_{s,j}(t_i)-\overline T(t_i)]q_{s,b,j}(t_i).
+$$
+
+Do not add a central-time occupancy mask to this expression. A column empty
+at $t_i$ can still have a nonzero `q_s_b` because its stencil includes the loss
+or gain of atmosphere. If the whole stencil is empty, `q_s_b` and its $B'$
+contribution are zero. No crossing-temperature interpolation or additional
+mean-temperature term is introduced for this experiment.
+
+**Approximation warning:** when terrain is substantially above the top in
+altitude ($p_s$ substantially below $p_t$), $T_s$ during a crossing stencil may
+poorly represent the temperature of the atmosphere gained or lost inside the
+volume. Significant errors can result with large temperature contrasts or
+extensive crossings. A persistently empty column still contributes zero $B'$.
+Record the approximation and crossing exposure; pressure separation and
+affected area are indicators, not measured heat-budget error bounds.
+
+Keep $q_s=D_t p_s$ and pressure slopes unchanged in
+$\omega_s^{\mathrm{kin}}=q_s+\mathbf v_{h,s}\cdot\nabla_h p_s$.
+Use `q_s_b` only in $B'$ and the associated volume-tendency check. No occupied
+interval exists where $p_s\le p_t$, so $G_v$ is zero there and no vertical
+reconstruction is needed. Surface omega may be computed on the input grid
+for diagnostics, but must not be used as an artificial top-face anchor.
+Occupied columns within a crossing stencil still use physical surface omega.
+Preserve native horizontal terrain-donor behavior and the legacy face masks.
+
+Implementation targets for this extension:
+
+- `gradient_advection.validate_comparison_inputs()` and
+  `validate_comparison_geometry()`: allow empty columns only for a
+  surface-pressure bottom; compare depths with max(sp - top, 0). Preserve
+  fixed-slab, complete-depth, finite-input and positive-total-volume checks.
+- A separate boundary-motion helper and `compute_gradient_advection()`:
+  calculate q_s_b, assemble B' with T_s(t_i), and check the clipped-volume
+  tendency. Keep `compute_surface_omega()` on physical sp and q_s.
+- `surface_reconstruction._classify_vertical_columns()` and
+  `vertical_block_integrands()`: bypass profile/donor requirements for empty
+  columns before reconstruction. Preserve the occupied-column operator and
+  return zero vertical-integral contributions for empty columns.
+- Boundary/reconstruction diagnostics: distinguish empty columns and crossing
+  stencils from occupied reconstruction. Record the temperature approximation
+  and its affected contribution without treating exposure as a measured error.
+
+Terrain-intersecting fixed slabs, surface/fixed-bottom crossings and actually
+truncated surface columns remain deferred. Ordinary native-center crossings
+remain supported. Keep the centered-time product-rule diagnostic separate;
+the new volume identity does not establish exact heat closure. Reuse native-all
+inputs only after the usual request/capability checks, without rewriting the
+acquisition identity. Implementation details and the separate regression requirements are recorded
+in [surface-top crossing validation](surface-top-crossing-validation.md).
 
 ## 4. Existing functions to change or preserve
 
@@ -759,7 +834,7 @@ initial Q pipeline, its output schema or its acceptance tests.
 | --- | --- | --- |
 | src/grid.py | build_budget_views(ds, request, requirements) | Return reference core/halo plus gradient support and a checked core mapping; preserve original bounds and zero contribution from support-only cells. |
 | src/weights.py | occupied_pressure_intervals(ds, domain, geometry_policy) | Return top/bottom/depth, atmospheric-center masks, surface-cell class and overflow flags on core cell IDs. |
-| src/budget.py | build_budget_context(core, halo, domain, geometry_policy) | Construct the common mean, S, C, volume/area weights and output times once. Reuse inherited geometric-volume/tendency diagnostics and apply section 3.6's fixed-slab or full-surface guard including time endpoints. |
+| src/budget.py | build_budget_context(core, halo, domain, geometry_policy) | Construct the common mean, S, C, volume/area weights and output times once. Reuse inherited geometry/tendency diagnostics and the initial guards; the NUM-05-D3 extension admits clipped-top surface columns with separate q_s_b checks. |
 | src/terms.py | calculate_face_advection(anomaly_core, anomaly_halo, context, surface_policy) | Thin wrapper around existing preparation/integration, called twice without mutating common inputs. |
 | src/derivatives.py | vertical_point_gradient(temperature, pressure_pa, donor_status, policy) | Validate each supported profile and wrap numpy.gradient for Q with explicit coordinates/axis/edge order. Preserve units, pressure order and stencil metadata; keep two-node linear boundary handling explicit. No custom replacement coefficient solver. |
 | src/derivatives.py | horizontal_scalar_gradient(field, geometry, policy) | Initial native coordinate derivatives with the spherical metric and actual stencil indices/weights; retain finite underground temperature inputs. Also supports the 2D sp derivative used by kinematic omega, without assigning it a pressure-level terrain mask. |
@@ -778,7 +853,7 @@ initial Q pipeline, its output schema or its acceptance tests.
 | src/gradient_advection.py | compute_compatible_gradient_advection(views, context, reconstruction, policy) | Deferred I: combine the shared native Gh with a paired vertical integral independently of legacy totals. |
 | src/integrals.py | integrate_linear_gradient_product(theta_a, theta_b, velocity_a, velocity_b, interval, measure) | Deferred I: integrate the declared linear reconstructed pair without divide-then-multiply cancellation. |
 | src/gradient_advection.py | compute_compatible_identity_diagnostics(geometry, reconstruction, result) | Deferred I: vertical endpoint sum, omega-derivative contribution and integration-by-parts defect. Full three-dimensional compatibility is a later extension. |
-| src/gradient_advection.py | compute_surface_anomaly_motion(surface_state, context, boundary_policy) | Return B'=0 for the guarded fixed slab; for a fully represented surface domain use T2m minus the common mean and q_s=D_t sp. Check represented volume/tendency against the case-specific geometry; no clipped-depth substitution or new crossing quadrature. |
+| src/gradient_advection.py | compute_surface_anomaly_motion(surface_state, context, boundary_policy) | Return B'=0 for a guarded fixed slab. For surface domains, NUM-05-D3 uses T2m minus the common mean and q_s_b=D_t max(sp, top), including empty central samples with crossing stencils. Check the matching clipped-volume tendency; physical q_s stays unchanged. |
 | src/gradient_advection.py | compute_gradient_budget(views, context, policy) | Evaluate Q and assemble G, B', G+B', residual and diagnostics. Reject unsupported methods until their implementation and validation exist. |
 | src/gradient_advection.py | compute_advection_consistency_diagnostics(views, context, reconstruction, policy) | Independently extrapolate native atmospheric omega to the surface; diagnose continuity and boundary defects separately from the remaining flux-gradient discrepancy. |
 | src/integrals.py | integrate_volume_with_coverage(), integrate_area_with_coverage() | Return integral, admitted measure, missing measure and validity; no silent missing-data cancellation. |
@@ -958,10 +1033,20 @@ The analytic matrix must include:
 - A fully represented surface-following volume: column depth equals sp minus
   the fixed top, represented and geometric volumes agree, and the same
   centered derivative gives D_t volume=sum(area*D_t sp).
-- A terrain-intersecting fixed slab, a top/bottom crossing at a time-stencil
-  endpoint, and an actually capped surface domain: reject the new comparison
-  explicitly. Ordinary native-center donor switches in a supported surface
-  volume remain allowed. These are guard tests, not new crossing algorithms.
+- NUM-05-D3 extension: prescribe entering/leaving
+  surface-top crossings and independently known clipped pressure-depth
+  changes. Check q_s_b signs, Pa/s units, nonzero B' at an empty central
+  sample, and the selected T_s(t_i) factor against analytic expectations.
+- Persistently empty columns, including equality at the top: no G_v or B'
+  contribution and no required vertical profile. Reject a whole domain
+  with zero volume. Verify physical q_s and surface omega remain unchanged
+  in occupied columns whose time stencil crosses the top.
+- Fully supported earlier surface cases: q_s_b equals q_s; preserve all
+  prior budget outputs within float64 roundoff. Cover chunk/time seams.
+- Terrain-intersecting fixed slabs, surface/fixed-bottom crossings and
+  actually truncated surface columns: retain explicit rejection. Ordinary
+  native-center donor switches remain allowed. The former top-crossing rejection
+  is replaced by crossing-integral and positive-total-volume tests.
 - Uniform T with consistent surface T: all anomaly transports and B' vanish.
   This is necessary but does not validate a nonzero boundary-motion term.
 - Nonuniform vertical grids with analytic constant/linear/quadratic derivatives;
@@ -1022,8 +1107,10 @@ The analytic matrix must include:
   for the initial horizontal experiment.
 
 Real-data stages begin with the accepted atmosphere-only case, followed by a
-declared fully represented surface-following case. Terrain-intersecting fixed
-slabs and actual control-boundary caps/crossings remain deferred. Report both
+declared fully represented surface-following case. NUM-05-D3 now selects a
+later surface-700 hPa comparison after the crossing implementation and its
+tests pass. Terrain-intersecting fixed slabs and actual caps remain deferred.
+Report both
 flux comparisons and the surface effect. Predeclare RMS/normalization scales
 and any smoothing windows;
 do not inherit the earlier ISCA 10-percent marker as a universal threshold.
@@ -1046,6 +1133,8 @@ The initial method and surface-placement decisions are settled:
   [NUM-02-D2](numerical-design-questions.md#num-02-d2-test-simple-horizontal-gradients-before-terrain-reconstruction).
 - Accepted native-center donor switches, kinematic surface omega and the two
   initial boundary geometries: NUM-03-D1, NUM-05-D1 and NUM-05-D2.
+- Implemented surface-top crossing extension:
+  NUM-05-D3, with q_s_b and central-time T_s even outside the domain.
 - Deterministic tests during development and a later scientific-coverage audit:
   [NUM-04-D1](numerical-design-questions.md#num-04-d1-develop-deterministic-tests-and-audit-their-scientific-coverage).
 
@@ -1069,7 +1158,9 @@ the comparison's results.
 
 Deferred work includes method I and its interval-specific interfaces/tests,
 height-aware proxy corrections, horizontal terrain fits, fully compatible
-horizontal operators and capped/control-boundary-crossing formulations.
+horizontal operators, actually truncated surface columns and intersecting
+fixed slabs. Surface-top crossings follow the accepted NUM-05-D3 extension;
+more elaborate crossing-temperature quadrature remains deferred.
 Revisit I after the Q pipeline works, preserving Q as the first reference.
 The completed staging test does not establish Q's scientific accuracy;
 deterministic analytic tests, the later test audit and real-data evidence
