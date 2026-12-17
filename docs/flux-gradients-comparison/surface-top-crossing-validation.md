@@ -111,4 +111,61 @@ $2.202\times10^{-17}$ K/hour). Pointwise tendencies were unchanged; computing
 the derivative after cropping to the core regrouped Dask's area reduction.
 The halo-first correction preserves the previous operation order, with a
 regression test that reproduces the original discrepancy. The exact-equality
-gate was not relaxed; a fresh pilot must pass before the full-season rerun.
+gate was not relaxed for the corrected pilot: it passed before the full-season
+rerun described below.
+
+### Completed surface-650 hPa regression
+
+The corrected scientific source is `68cbb5634666d7fedc6f43aa774487db90b77173`.
+Both runs used its clean, commit-pinned VENUS checkout and the unchanged
+historical input cache. Results were retrieved into a new campaign namespace;
+the original runs and the unaccepted first pilot remain preserved.
+
+| Comparison against historical `94158b5` | Corrected pilot | May-October 2021 |
+| --- | --- | --- |
+| PBS job | `2594164.venus` | `2594165.venus` |
+| Command-center run | `A11-R002` | `A11-R003` |
+| Hourly outputs | 46 | 4414 |
+| Existing fields exactly equal | 114/114 | 99/114 |
+| Maximum heat-budget difference | 0 K/hour | 0 K/hour |
+| Wall time | 00:04:26 | 00:59:46 |
+| Peak memory | 2.893 GiB | 21.871 GiB |
+
+All heat-budget terms, all 27 legacy reference fields and both boundary-volume
+diagnostics are **exactly equal** throughout the full season. This includes
+storage, compression, both legacy flux estimates, the elementary gradient
+advection components, $B'$ and the diabatic residuals.
+
+The full-season strict all-field equality target was not met. Seven volume
+diagnostics, their seven percentages and one surface-omega diagnostic differ
+by float64 roundoff. The maximum percentage difference is
+$3.126388037344441\times10^{-13}$ percentage points; the maximum difference
+relative to a field's maximum is $3.857874783895284\times10^{-15}$. These are
+within the existing 64-machine-epsilon bound. The surface-omega diagnostic
+differs by at most $2.0816681711721685\times10^{-17}$ Pa/s. Acceptance uses the
+previously authorized documented roundoff allowance, and no heat-budget term
+requires that allowance. The prepared strict target and original comparison
+report are retained without rewriting these fields as exact.
+
+Every new surface-top empty/crossing exposure, pressure-deficit and
+crossing-heat diagnostic is zero at 650 hPa. The surface-omega diagnostic area
+equals the occupied footprint. Exact time coverage, coordinates, dimensions,
+dtypes, finite-value placement, units, component identities, provenance,
+artifact checks and remote/local file hashes passed. Both jobs finished F/0
+with no logged warning or error.
+
+Eleven of twelve PNGs are byte-identical to the respective historical output.
+The sole differing image is the mass-residual normalization plot, reflecting
+the earlier `dd838e8` plotting fix. The main advection comparison, terrain
+exposure and mass-residual plots passed inspection at their saved resolution.
+
+The [seasonal validation report](../../results/flux-gradients-comparison/20261217T222634Z_surface650_crossing_regression_68cbb56/annual/REGRESSION-VALIDATION.md)
+links the numerical comparison, per-field roundoff assessment, transfer hashes,
+artifact checks, scheduler record and visual review. These generated evidence
+files remain outside Git. The 535-test local quality gate above applies to the
+scientific source; subsequent documentation commits do not change that source.
+
+This establishes preservation for surface-650 hPa, where clipping is inactive.
+A real surface-700 hPa crossing run remains unvalidated. The research branch
+and its checkouts remain active for that work; no production integration or
+retirement is included.
