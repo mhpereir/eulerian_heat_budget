@@ -13,7 +13,9 @@ $q_{s,b}=D_t\max(p_s,p_t)$. `compute_gradient_advection()` uses it for $B'$
 and the boundary-volume tendency. The temperature factor remains
 $T_s(t_i)-\overline T(t_i)$ even when the central column is empty. The complete
 three-sample stencil determines crossing exposure. Physical $q_s$, surface
-pressure slopes and kinematic surface omega are unchanged.
+pressure slopes and kinematic surface omega are unchanged. The clipped
+boundary derivative is also evaluated on the halo before selecting core
+columns, retaining the original Dask reduction order when clipping is inactive.
 
 The surface-domain geometry checks admit zero-depth columns while requiring
 positive total volume at every supplied time, complete represented depth and
@@ -63,7 +65,10 @@ anomaly, and a linear partial-column integral that requires physical surface
 omega rather than the clipped tendency. It also covers equality at the top,
 persistently empty columns, missing unused donors, scalar/block agreement,
 chunk/time seams, rejection of zero total volume and corrupted artifact policy.
-The fixed-slab and cap guards remain in the existing gradient tests.
+The fixed-slab and cap guards remain in the existing gradient tests. A chunked,
+spatially varying pressure regression requires exact preservation of the
+original halo-first boundary heat and volume integrals. It failed before the
+operation-order correction and passes with it.
 
 Four complete synthetic budgets were also evaluated with the actual pre-change
 source and the candidate source. All existing numerical fields were exactly
@@ -71,8 +76,8 @@ equal: 118 for the fixed slab, 114 for terrain, 114 for overflow and 153 for the
 full-column three-method case. New diagnostics and boundary-policy metadata are
 additions. This is regression evidence, not independent physical closure.
 
-Local quality gate: **534 tests passed** with warnings treated as errors in
-237.11 seconds, using dev_env (Python 3.12.13, NumPy 2.3.5, xarray 2026.7.0,
+Local quality gate after the halo-order correction: **535 tests passed** with
+warnings treated as errors in 282.09 seconds, using dev_env (Python 3.12.13, NumPy 2.3.5, xarray 2026.7.0,
 pytest 9.1.1). Ruff, format checking, pip dependency validation, all three CLI
 help checks and syntax checks for 19 shell/PBS files passed.
 
@@ -96,3 +101,14 @@ Command-center task A11 indexes the immutable settings, source, jobs and local
 validation evidence. Passing the 650 hPa regression establishes preservation
 where no top crossing occurs. A real surface-700 hPa experiment remains a
 separate subsequent scientific evaluation.
+
+### First real-data pilot and operation-order correction
+
+Pilot `2594163.venus` at `cd5b9f9` passed artifact and transfer checks, but is
+retained as an unaccepted regression attempt: 106 of 114 existing fields were
+exact and eight boundary-derived fields differed by roundoff (at most
+$2.202\times10^{-17}$ K/hour). Pointwise tendencies were unchanged; computing
+the derivative after cropping to the core regrouped Dask's area reduction.
+The halo-first correction preserves the previous operation order, with a
+regression test that reproduces the original discrepancy. The exact-equality
+gate was not relaxed; a fresh pilot must pass before the full-season rerun.

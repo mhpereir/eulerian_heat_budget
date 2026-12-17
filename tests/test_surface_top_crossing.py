@@ -14,7 +14,14 @@ from vertical_kernel_reference_cases import (
 )
 
 from scripts import validate_budget_artifacts as validator
-from src import budget, gradient_advection, grid, specs, surface_reconstruction
+from src import (
+    budget,
+    gradient_advection,
+    grid,
+    integrals,
+    specs,
+    surface_reconstruction,
+)
 
 
 def crossing_case(reverse=False):
@@ -173,3 +180,36 @@ def test_empty_vertical_columns_need_no_donors_or_surface_anchor(all_empty):
             assert np.isnan(observed[selection]).all()
         else:
             npt.assert_array_equal(observed[selection], 0.0)
+
+
+def test_nonintersecting_boundary_preserves_halo_first_integral_exactly():
+    """Regression: cropping before D_t changes Dask reduction grouping."""
+    ds, request = atmosphere(surface=True)
+    ds.sp.values[:] += np.random.default_rng(281).normal(size=ds.sp.shape) * 1000
+    ds = ds.chunk({"time": 2, "level": 3, "lat": 3, "lon": 3})
+    views = grid.build_budget_views(ds, request)
+    surface = specs.SurfaceBehaviour(True, False, "none")
+    context = budget.build_budget_context(views.core, views.halo, views.domain, surface)
+    state = surface_reconstruction.build_surface_state(views.halo, context.T_domain_avg)
+    motion = gradient_advection.compute_surface_omega(
+        state, views.halo.sp.reset_coords(drop=True)
+    ).sel(lat=views.core.lat, lon=views.core.lon)
+    area = context.ds_horizontal_cell_areas.reset_coords(drop=True)
+    theta = state.theta_surface.sel(
+        time=motion.time, lat=views.core.lat, lon=views.core.lon
+    )
+    expected_volume = integrals.covered_integral(motion.q_s, area, dims=("lat", "lon"))
+    expected_heat = integrals.covered_integral(
+        theta * motion.q_s, area, dims=("lat", "lon")
+    )
+    actual = gradient_advection.compute_gradient_advection(
+        views.core,
+        views.halo,
+        views.support,
+        views.domain,
+        surface,
+        context,
+        specs.GradientAdvectionSpec(),
+    ).compute()
+    npt.assert_array_equal(actual.boundary_volume_tendency, expected_volume.compute())
+    npt.assert_array_equal(actual.surface_anomaly_motion_term, expected_heat.compute())

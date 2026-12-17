@@ -397,9 +397,11 @@ def compute_gradient_advection(core, halo, support, domain, surface, context, po
         name="vertical_gradient_advection_term",
     )
     if domain.zg_bottom == "surface_pressure":
+        # Retain the physical tendency's halo-first operation order. Cropping
+        # before D_t can regroup Dask reductions even when clipping is inactive.
         boundary = compute_surface_boundary_motion(
-            _plain(core.sp), domain.zg_top_pressure
-        )
+            _plain(halo.sp), domain.zg_top_pressure
+        ).sel(lat=core.lat, lon=core.lon)
         boundary_heat = surface_state.theta_surface * boundary.q_s_b
         bp = covered_integral(boundary_heat, area, dims=AREA_DIMS)
         volume_tendency_expected = covered_integral(
