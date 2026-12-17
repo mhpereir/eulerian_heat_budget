@@ -192,12 +192,79 @@ PROFILES["gradient-full-column-benchmark-2021-pilot"] = replace(
 )
 
 
+GRADIENT_COMPONENT_METADATA = {
+    "gradient_component_schema_version": "1",
+    "gradient_component_variables": json.dumps(
+        [
+            "zonal_gradient_advection_term",
+            "meridional_gradient_advection_term",
+            "vertical_gradient_advection_term",
+        ]
+    ),
+    "gradient_boundary_motion_variable": "surface_anomaly_motion_term",
+    "gradient_volume_total_variable": "gradient_advection_term",
+    "gradient_budget_total_variable": "gradient_advection_with_boundary_term",
+    "gradient_component_normalization": "3600 / domain_volume converts to K h-1",
+}
+
+
+def _validate_gradient_component_metadata(ds):
+    """Independent component contract; unversioned historical files stay valid."""
+    if "gradient_component_schema_version" not in ds.attrs:
+        _require(
+            not set(GRADIENT_COMPONENT_METADATA) & set(ds.attrs),
+            "Incomplete gradient component metadata: missing schema version.",
+        )
+        return
+    for name, value in GRADIENT_COMPONENT_METADATA.items():
+        _require(
+            ds.attrs.get(name) == value,
+            f"Incorrect gradient component metadata: {name}",
+        )
+    roles = {
+        "zonal_gradient_advection_term": ("G_x", "directional_advection", "zonal"),
+        "meridional_gradient_advection_term": (
+            "G_y",
+            "directional_advection",
+            "meridional",
+        ),
+        "vertical_gradient_advection_term": (
+            "G_v",
+            "directional_advection",
+            "vertical",
+        ),
+        "surface_anomaly_motion_term": ("B_prime", "boundary_motion", None),
+        "gradient_advection_term": ("G", "volume_advection_total", None),
+        "gradient_advection_with_boundary_term": (
+            "G_plus_B_prime",
+            "budget_advection_total",
+            None,
+        ),
+        "horizontal_gradient_advection_term": (
+            "G_h",
+            "compatibility_group",
+            "horizontal",
+        ),
+    }
+    for name, (symbol, role, direction) in roles.items():
+        if name == "horizontal_gradient_advection_term" and name not in ds:
+            continue
+        for key, value in (
+            ("budget_symbol", symbol),
+            ("budget_component_role", role),
+            ("component_direction", direction),
+        ):
+            _require(ds[name].attrs.get(key) == value, f"Incorrect {key} on {name}.")
+        _require(
+            bool(ds[name].attrs.get("component_formula")),
+            f"Missing component formula on {name}.",
+        )
+
+
 def _comparison_expected_identities(ds):
     """Independent output algebra, distinct from physical closure acceptance."""
     expected = {
         "advection_flux_no_surface": ds.advection_term,
-        "gradient_advection_term": ds.horizontal_gradient_advection_term
-        + ds.vertical_gradient_advection_term,
         "gradient_advection_with_boundary_term": ds.gradient_advection_term
         + ds.surface_anomaly_motion_term,
         "gradient_diabatic_term": ds.dT_dt
@@ -215,6 +282,10 @@ def _comparison_expected_identities(ds):
         + ds.temperature_weighted_divergence_term
         - ds.kinematic_surface_boundary_defect_term,
     }
+    if "horizontal_gradient_advection_term" in ds:
+        expected["gradient_advection_term"] = (
+            ds.horizontal_gradient_advection_term + ds.vertical_gradient_advection_term
+        )
     if "advection_flux_surface" in ds:
         expected.update(
             {
@@ -246,10 +317,12 @@ def _comparison_expected_identities(ds):
         )
     for direction in ("horizontal", "zonal", "meridional"):
         prefix = f"{direction}_terrain"
-        expected[f"{direction}_gradient_advection_term"] = (
-            ds[f"{prefix}_affected_advection_term"]
-            + ds[f"{prefix}_unaffected_advection_term"]
-        )
+        name = f"{direction}_gradient_advection_term"
+        if name in ds:
+            expected[name] = (
+                ds[f"{prefix}_affected_advection_term"]
+                + ds[f"{prefix}_unaffected_advection_term"]
+            )
         expected[f"{prefix}_affected_volume_percent"] = (
             100 * ds[f"{prefix}_affected_volume"] / ds.domain_volume
         )
@@ -390,6 +463,8 @@ def _validate_comparison_dataset(ds):
                 f"{direction}_absolute_advection_term",
             )
         )
+    if ds.attrs.get("gradient_component_schema_version") == "1":
+        required.discard("horizontal_gradient_advection_term")
     _require(
         required <= set(ds),
         f"Missing comparison variables: {sorted(required - set(ds))}",
@@ -424,7 +499,10 @@ def _validate_comparison_dataset(ds):
     legacy = set(json.loads(ds.attrs.get("comparison_reference_variables", "[]")))
     _require(set(CORE_REQUIRED) <= legacy, "Incomplete legacy projection.")
     _require(legacy <= set(ds), "Declared legacy projection contains missing fields.")
-    _require(not legacy & required, "Comparison fields cannot be legacy exemptions.")
+    _require(
+        not legacy & (required | {"horizontal_gradient_advection_term"}),
+        "Comparison fields cannot be legacy exemptions.",
+    )
     _require(
         not any("gradient_surface_sensitivity" in name for name in ds),
         "Method I is not implemented.",
@@ -462,6 +540,7 @@ def _validate_comparison_dataset(ds):
         _require(
             ds[name].attrs.get("units") == expected_units, f"Incorrect units on {name}."
         )
+    _validate_gradient_component_metadata(ds)
     identities = {}
     for name, expected in _comparison_expected_identities(ds).items():
         direction = name.removesuffix("_gradient_advection_term")
@@ -471,11 +550,40 @@ def _validate_comparison_dataset(ds):
             )
         else:
             identities[name] = _validate_identity(name, ds[name], expected)
-    identities["horizontal_gradient_components"] = _validate_reduction_identity(
-        "horizontal_gradient_components",
-        ds.horizontal_gradient_advection_term,
-        ds.zonal_gradient_advection_term + ds.meridional_gradient_advection_term,
-        ds.zonal_absolute_advection_term + ds.meridional_absolute_advection_term,
+    horizontal = (
+        ds.zonal_gradient_advection_term + ds.meridional_gradient_advection_term
+    )
+    horizontal_scale = (
+        ds.zonal_absolute_advection_term + ds.meridional_absolute_advection_term
+    )
+    if "horizontal_gradient_advection_term" in ds:
+        identities["horizontal_gradient_components"] = _validate_reduction_identity(
+            "horizontal_gradient_components",
+            ds.horizontal_gradient_advection_term,
+            horizontal,
+            horizontal_scale,
+        )
+    else:
+        identities["horizontal_gradient_partition"] = _validate_reduction_identity(
+            "horizontal_gradient_partition",
+            ds.horizontal_terrain_affected_advection_term
+            + ds.horizontal_terrain_unaffected_advection_term,
+            horizontal,
+            horizontal_scale,
+        )
+    volume = horizontal + ds.vertical_gradient_advection_term
+    volume_scale = horizontal_scale + abs(ds.vertical_gradient_advection_term)
+    identities["gradient_volume_components"] = _validate_reduction_identity(
+        "gradient_volume_components",
+        ds.gradient_advection_term,
+        volume,
+        volume_scale,
+    )
+    identities["gradient_budget_components"] = _validate_reduction_identity(
+        "gradient_budget_components",
+        ds.gradient_advection_with_boundary_term,
+        volume + ds.surface_anomaly_motion_term,
+        volume_scale + abs(ds.surface_anomaly_motion_term),
     )
     for name in volume_indicators:
         measure = ds[f"{name}_volume"]
@@ -1192,6 +1300,12 @@ def validate_run(
     with xr.open_dataset(netcdf_path, engine="h5netcdf") as opened:
         dataset = opened.load()
     if profile.advection_comparison:
+        if "gradient_component_schema_version" in dataset.attrs:
+            for key, value in GRADIENT_COMPONENT_METADATA.items():
+                _require(
+                    info["advection_comparison"].get(key) == value,
+                    f"Run metadata missing or incorrect gradient component contract: {key}.",
+                )
         for key, value in info["advection_comparison"].items():
             _require(
                 dataset.attrs.get(key) == value,

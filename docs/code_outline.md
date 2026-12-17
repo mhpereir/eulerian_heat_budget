@@ -1210,3 +1210,12 @@ the surface anomaly motion term. See the
 for core/support views, atmospheric vertical reconstruction, horizontal terrain
 exposure, diagnostics, exact reference tests and deferred work. This extension
 does not change production branch authority or the raw staging schema.
+
+`src/advection_components.py` defines the versioned gradient component metadata
+and `grouped_gradient_advection()` for downstream grouping. The saved elementary
+fields are zonal, meridional and vertical volume integrals; surface anomaly
+motion remains separate. Both the volume total and the total including boundary
+motion are saved. The existing horizontal integral remains a compatibility
+field, while plotting derives it from the zonal and meridional components.
+See the [gradient output contract](flux-gradients-comparison/gradient-output-contract.md)
+for field names, normalization and vertical-advection/compression grouping.

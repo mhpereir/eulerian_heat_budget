@@ -188,14 +188,47 @@ def test_metadata_records_resolved_method_and_surface_heights():
         "v10": 10,
     }
     assert payload["input_requirements"]["surface_fields"]
+    assert resolved["gradient_component_schema_version"] == "1"
+    assert json.loads(resolved["gradient_component_variables"]) == [
+        "zonal_gradient_advection_term",
+        "meridional_gradient_advection_term",
+        "vertical_gradient_advection_term",
+    ]
+    assert (
+        resolved["gradient_boundary_motion_variable"] == "surface_anomaly_motion_term"
+    )
 
 
-def test_plots_show_comparison_decomposition_and_exposure(tmp_path):
+@pytest.mark.parametrize("drop_horizontal", [False, True])
+def test_plots_show_comparison_decomposition_and_exposure(
+    tmp_path, monkeypatch, drop_horizontal
+):
+    from matplotlib.axes import Axes
     from PIL import Image
 
     ds, request = atmosphere(surface=True, moving=True)
     result = calculation(ds, request)
+    if drop_horizontal:
+        result = result.drop_vars("horizontal_gradient_advection_term")
+    before = result.copy(deep=True)
+    plotted = {}
+    original_plot = Axes.plot
+
+    def record_plot(ax, x, y, **kwargs):
+        plotted[kwargs.get("label")] = np.asarray(y)
+        return original_plot(ax, x, y, **kwargs)
+
+    monkeypatch.setattr(Axes, "plot", record_plot)
     plot_diagnostics.plot_advection_comparison(result, tmp_path)
+    npt.assert_array_equal(
+        plotted["Horizontal gradient"],
+        (
+            result.zonal_gradient_advection_term
+            + result.meridional_gradient_advection_term
+        )
+        * (3600.0 / result.domain_volume),
+    )
+    xr.testing.assert_identical(result, before)
     for name in validator.COMPARISON_PNGS:
         with Image.open(tmp_path / name) as image:
             assert image.size == (2160, 1800)
@@ -397,6 +430,20 @@ def test_comparison_artifact_profile_end_to_end(tmp_path, monkeypatch, profile_n
         expected_cache=cache_path,
     )
     assert report["passed"]
+
+    # A new NetCDF contract must also appear in the run metadata, not merely
+    # match whichever subset happens to have survived serialization there.
+    del info["advection_comparison"]["gradient_component_variables"]
+    (tmp_path / "run_info.json").write_text(json.dumps(info))
+    with pytest.raises(
+        validator.ArtifactValidationError, match="gradient component contract"
+    ):
+        validator.validate_run(
+            tmp_path,
+            profile_name="synthetic-comparison",
+            expected_commit="b" * 40,
+            expected_cache=cache_path,
+        )
 
 
 def _atmospheric_flux_case(dtype, chunked):

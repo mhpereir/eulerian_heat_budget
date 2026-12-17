@@ -7,7 +7,7 @@ import xarray as xr
 from matplotlib.lines import Line2D
 from matplotlib.offsetbox import AnchoredText
 
-from . import terms
+from . import advection_components, terms
 
 SINGLE_COLUMN_WIDTH_IN = 6
 FULL_TWO_COLUMN_WIDTH_IN = 12
@@ -19,6 +19,8 @@ def plot_advection_comparison(ds, plot_dir):
 
     destination = Path(plot_dir)
     destination.mkdir(parents=True, exist_ok=True)
+    groups = advection_components.grouped_gradient_advection(ds)
+    ds = ds.assign(horizontal_gradient_advection_term=groups.horizontal)
     rate = 3600.0 / ds.domain_volume
     panels = (
         (

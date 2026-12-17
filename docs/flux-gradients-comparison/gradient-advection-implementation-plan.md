@@ -798,11 +798,18 @@ tests. Do not eagerly duplicate the full pressure cube for each method.
 
 ## 6. Output and interpretation contract
 
-| Proposed output | Meaning |
+The [component output contract](gradient-output-contract.md) formalizes the
+elementary gradient fields and downstream grouping. Save the components and
+totals, keeping boundary motion separate; retain the existing horizontal
+integral for compatibility. Its cellwise summation order is unchanged.
+
+| Output | Meaning |
 | --- | --- |
 | advection_term; advection_flux_no_surface | Existing $A_{F0}$; explicit comparison alias |
 | advection_flux_surface | Legacy $A_{Fs}$ |
-| horizontal_gradient_advection_term | $G_h$ |
+| zonal_gradient_advection_term | $G_x$; elementary zonal volume integral |
+| meridional_gradient_advection_term | $G_y$; elementary meridional volume integral |
+| horizontal_gradient_advection_term | $G_h$; retained compatibility group |
 | vertical_gradient_advection_term | $G_v$ |
 | gradient_advection_term | $G_h+G_v$ |
 | surface_anomaly_motion_term | $B'$ |

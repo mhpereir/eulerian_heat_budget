@@ -12,7 +12,7 @@ from dataclasses import fields, replace
 import numpy as np
 import xarray as xr
 
-from . import derivatives, surface_reconstruction, terms, weights
+from . import advection_components, derivatives, surface_reconstruction, terms, weights
 from .config import R_earth
 from .integrals import covered_integral
 from .specs import SurfaceBehaviour
@@ -74,6 +74,7 @@ def comparison_metadata(spec, *, core=None, support=None):
         "horizontal_exposure_interpretation": INDICATOR,
         "geometry_tolerance_ulps": 64,
     }
+    out.update(advection_components.gradient_component_metadata())
     if core is not None and support is not None:
         out["gradient_core_levels_pa"] = json.dumps(core.level.values.tolist())
         out["gradient_support_levels_pa"] = json.dumps(support.level.values.tolist())
@@ -577,7 +578,9 @@ def assemble_advection_comparison(
         + extra.temperature_weighted_divergence_term
         - extra.kinematic_surface_boundary_defect_term
     )
-    extra = register_comparison_units(extra)
+    extra = advection_components.annotate_gradient_components(
+        register_comparison_units(extra)
+    )
     out = xr.merge([reference, extra], join="exact", compat="equals")
     out.attrs.update(comparison_metadata(spec, core=core, support=support))
     out.attrs["comparison_reference_variables"] = json.dumps(

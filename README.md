@@ -28,6 +28,11 @@ is deferred until the rest of the pipeline works. The plan maps functions,
 deterministic tests developed with each section, and a later audit of whether
 those tests independently guard the mathematical and physical claims.
 
+The [gradient output contract](docs/flux-gradients-comparison/gradient-output-contract.md)
+defines the saved zonal, meridional and vertical integrals, separate surface
+boundary motion, and totals. Shared downstream grouping derives horizontal
+advection and vertical advection plus compression from those components.
+
 Read the [project scope](docs/flux-gradients-comparison/project-scope.md)
 for the mathematical contract and experiment design, and the
 [numerical-design questions](docs/flux-gradients-comparison/numerical-design-questions.md)
